@@ -114,13 +114,17 @@ export function rollD20WithModifier(
   };
 }
 
-/** Rola expressões compostas como "2d6+5 + 1d12". */
-export function rollCompoundDice(raw: string): {
+function rollChatDiceExpression(raw: string): {
   parts: DiceRollResult[];
   total: number;
   publicText: string;
 } | null {
-  const matches = String(raw).match(/\d*d\d+(?:[+-]\d+)?/gi);
+  const cleaned = String(raw)
+    .trim()
+    .replace(/^\/r\s+/i, "")
+    .replace(/\s+/g, "");
+
+  const matches = cleaned.match(/\d*d\d+(?:[+-]\d+)?/gi);
   if (!matches?.length) return null;
 
   const parts: DiceRollResult[] = [];
@@ -130,13 +134,48 @@ export function rollCompoundDice(raw: string): {
   }
   if (!parts.length) return null;
 
-  const total = parts.reduce((sum, part) => sum + part.total, 0);
+  const withoutDice = cleaned.replace(/\d*d\d+(?:[+-]\d+)?/gi, " ");
+  let flat = 0;
+  for (const match of withoutDice.matchAll(/[+-]\d+/g)) {
+    flat += Number(match[0]);
+  }
+
+  const diceTotal = parts.reduce((sum, part) => sum + part.total, 0);
+  const total = diceTotal + flat;
+  const flatText =
+    flat > 0 ? ` + ${flat}` : flat < 0 ? ` - ${Math.abs(flat)}` : "";
   const publicText =
-    parts.length === 1
+    parts.length === 1 && flat === 0
       ? parts[0].publicText
-      : `${parts.map((p) => p.publicText).join(" | ")} → total ${total}`;
+      : `${parts.map((p) => p.publicText).join(" | ")}${flatText} → total ${total}`;
 
   return { parts, total, publicText };
+}
+
+/** Rola expressões compostas como "2d6+5 + 1d12 + 10" ou "/r 1d8+3d6+10". */
+export function rollCompoundDice(raw: string): {
+  parts: DiceRollResult[];
+  total: number;
+  publicText: string;
+} | null {
+  return rollChatDiceExpression(raw);
+}
+
+/** Atalho de chat: tenta notação simples ou composta. */
+export function rollChatDice(raw: string): DiceRollResult | null {
+  const compound = rollChatDiceExpression(raw);
+  if (!compound) return rollDice(raw);
+  const formula = String(raw)
+    .trim()
+    .replace(/^\/r\s+/i, "")
+    .replace(/\s+/g, "");
+  return {
+    formula,
+    rolls: compound.parts.flatMap((p) => p.rolls),
+    modifier: compound.total - compound.parts.reduce((s, p) => s + p.total, 0),
+    total: compound.total,
+    publicText: compound.publicText,
+  };
 }
 
 /** Acerto crítico: d20 natural 20 (em vantagem, o dado mantido). */

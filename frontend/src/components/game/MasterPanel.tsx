@@ -116,6 +116,13 @@ interface MasterPanelProps {
   onPlaceOnSecretLayerChange: (enabled: boolean) => void;
   watchPlayerScene?: boolean;
   onWatchPlayerSceneChange?: (enabled: boolean) => void;
+  watchPlayerUserId?: number | null;
+  onWatchPlayerUserIdChange?: (userId: number) => void;
+  campaignMembers?: Array<{
+    userId: number;
+    role: "MASTER" | "PLAYER";
+    name: string;
+  }>;
   campaignId?: number;
   campaignMonsters?: SavedCustomMonster[];
   onPreviewPapyrus?: (papyrus: Papyrus) => void;
@@ -197,6 +204,9 @@ export function MasterPanel({
   onPlaceOnSecretLayerChange,
   watchPlayerScene = false,
   onWatchPlayerSceneChange,
+  watchPlayerUserId = null,
+  onWatchPlayerUserIdChange,
+  campaignMembers = [],
   campaignId,
   campaignMonsters = [],
   onPreviewPapyrus,
@@ -1291,7 +1301,7 @@ export function MasterPanel({
                 return elsewhere > 0 ? ` · ${elsewhere} token(s) lá` : "";
               })()}
             </p>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
               <button
                 type="button"
                 onClick={() =>
@@ -1303,6 +1313,30 @@ export function MasterPanel({
                   ? "Voltar ao meu mapa"
                   : "Ver mapa dos jogadores"}
               </button>
+              {watchPlayerScene ? (
+                <label className="flex items-center gap-1 text-[11px] text-[var(--color-ink-soft)]">
+                  POV
+                  <select
+                    className="border px-1 py-0.5 text-[11px]"
+                    style={fieldStyle}
+                    value={watchPlayerUserId ?? ""}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (Number.isFinite(next)) {
+                        onWatchPlayerUserIdChange?.(next);
+                      }
+                    }}
+                  >
+                    {campaignMembers
+                      .filter((member) => member.role === "PLAYER")
+                      .map((member) => (
+                        <option key={member.userId} value={member.userId}>
+                          {member.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {

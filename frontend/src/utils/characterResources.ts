@@ -11,6 +11,7 @@ import {
   getSpellLimits,
 } from "../data/dnd/spellcasting";
 import { superiorityDiceMax } from "../data/dnd/battleMasterManeuvers";
+import { normalizeCharacterFormData } from "./normalizeCharacterFormData";
 
 export interface ResourcePoolDef {
   id: string;
@@ -287,8 +288,9 @@ export function getPactSlotAvailability(data: CharacterFormData): {
 
 /** Garante pools inicializados no máximo quando ausentes. */
 export function ensureResourcesSynced(data: CharacterFormData): CharacterFormData {
-  const pools = listResourcePools(data);
-  const state = normalizeResourcesState(data.resources);
+  const normalized = normalizeCharacterFormData(data) ?? data;
+  const pools = listResourcePools(normalized);
+  const state = normalizeResourcesState(normalized.resources);
   const nextPools = { ...state.pools };
   let changed = false;
   for (const pool of pools) {
@@ -300,9 +302,9 @@ export function ensureResourcesSynced(data: CharacterFormData): CharacterFormDat
       changed = true;
     }
   }
-  if (!changed && data.resources) return data;
+  if (!changed && normalized.resources) return normalized;
   return {
-    ...data,
+    ...normalized,
     resources: {
       ...state,
       pools: nextPools,
@@ -706,9 +708,12 @@ export function spendSpellSlot(
 
 export function applyRestToSheet(
   data: CharacterFormData,
-  kind: RestKind
+  kind: RestKind,
+  hints?: { className?: string; level?: number }
 ): CharacterFormData {
-  const synced = ensureResourcesSynced(data);
+  const base =
+    normalizeCharacterFormData(data, hints) ?? ensureResourcesSynced(data);
+  const synced = ensureResourcesSynced(base);
   const pools = listResourcePools(synced);
   const state = normalizeResourcesState(synced.resources);
   const nextPools = { ...state.pools };

@@ -77,6 +77,15 @@ export const DND_TALENTS: CharacterTalent[] = [
     },
 
     {
+        id: "dungeon-delver",
+        name: "Explorador de Cavernas",
+        source: "Livro do Jogador 2014",
+
+        description:
+            "Você reconhece padrões de armadilhas escondidas com prática aguçada. Você tem vantagem em testes de Sabedoria (Percepção) e Inteligência (Investigação) feitos para detectar a presença de portas secretas. Você atravessa terreno difícil causado por masmorras, cavernas e construções internas sem precisar gastar movimento extra. Você está acostumado a escuridão e tem visão no escuro com alcance de 9 m. Se você já tem visão no escuro, o alcance aumenta em 9 m.",
+    },
+
+    {
         id: "dual-wielder",
         name: "Combatente com Duas Armas",
         source: "Livro do Jogador 2014",
@@ -87,7 +96,7 @@ export const DND_TALENTS: CharacterTalent[] = [
 
     {
         id: "durable",
-        name: "Robusto",
+        name: "Durável",
         source: "Livro do Jogador 2014",
 
         abilityScoreIncrease: {

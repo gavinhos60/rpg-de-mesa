@@ -20,7 +20,9 @@ import {
 import { getFinalAbilities } from "../../data/dnd/characterStats";
 import { getProficiencyBonus } from "../../data/dnd/rules";
 import { AdvantageConfirm } from "./AdvantageConfirm";
+import { EditableSheetTitle } from "./EditableSheetTitle";
 import type { InventoryItemAction } from "../../services/character.service";
+import { normalizeCharacterFormData } from "../../utils/normalizeCharacterFormData";
 
 interface PlayableSheetDrawerProps {
   character: CampaignCharacterLite;
@@ -54,6 +56,11 @@ interface PlayableSheetDrawerProps {
   onPersistAbilityNames?: (data: CharacterFormData) => Promise<void>;
   /** Mantém a ficha aberta sincronizada (renomear habilidade antes de usar). */
   onSheetSync?: (data: CharacterFormData) => void;
+  onSharePortrait?: (imageUrl: string, title: string) => void;
+  /** Nome exibido no token do mapa (mestre renomeia NPC). */
+  tokenDisplayName?: string;
+  canEditTokenName?: boolean;
+  onTokenDisplayNameChange?: (name: string) => void;
 }
 
 function formatMod(value: number) {
@@ -62,7 +69,12 @@ function formatMod(value: number) {
 
 function asFormData(character: CampaignCharacterLite): CharacterFormData | null {
   if (!character.sheet || typeof character.sheet !== "object") return null;
-  return character.sheet as CharacterFormData;
+  return (
+    normalizeCharacterFormData(character.sheet as CharacterFormData, {
+      className: character.className,
+      level: character.level,
+    }) ?? (character.sheet as CharacterFormData)
+  );
 }
 
 export function PlayableSheetDrawer({
@@ -86,6 +98,10 @@ export function PlayableSheetDrawer({
   onLevelUp,
   onPersistAbilityNames,
   onSheetSync,
+  onSharePortrait,
+  tokenDisplayName,
+  canEditTokenName = false,
+  onTokenDisplayNameChange,
 }: PlayableSheetDrawerProps) {
   const sheetFromCharacter = asFormData(character);
   const [sheet, setSheet] = useState<CharacterFormData | null>(sheetFromCharacter);
@@ -175,13 +191,22 @@ export function PlayableSheetDrawer({
           className="flex items-start justify-between gap-3 border-b px-5 py-4"
           style={{ borderColor: "var(--color-border)" }}
         >
-          <div>
-            <h2
-              className="text-xl text-[var(--color-ink)]"
-              style={{ fontFamily: "'Cinzel', serif", fontWeight: 600 }}
-            >
-              {character.name}
-            </h2>
+          <div className="min-w-0 flex-1">
+            {canEditTokenName && onTokenDisplayNameChange ? (
+              <EditableSheetTitle
+                displayName={tokenDisplayName?.trim() || character.name}
+                defaultName={character.name}
+                editable
+                onSave={onTokenDisplayNameChange}
+              />
+            ) : (
+              <h2
+                className="text-xl text-[var(--color-ink)]"
+                style={{ fontFamily: "'Cinzel', serif", fontWeight: 600 }}
+              >
+                {character.name}
+              </h2>
+            )}
             <p className="text-sm text-[var(--color-ink-muted)]">
               Ficha completa · mesma visão de /characters/{character.id}
               {readOnly ? " · visualização" : ""}
@@ -251,6 +276,15 @@ export function PlayableSheetDrawer({
             data={sheet}
             backgrounds={DND_BACKGROUNDS}
             canRoll
+            onShareAvatar={
+              onSharePortrait && sheet?.avatar
+                ? () =>
+                    onSharePortrait(
+                      sheet.avatar as string,
+                      sheet.name || character.name
+                    )
+                : undefined
+            }
             onRollAbility={onRollAbility}
             onRollSkill={onRollSkill}
             onUseFeature={onUseFeature}

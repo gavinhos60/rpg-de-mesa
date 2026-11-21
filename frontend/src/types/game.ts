@@ -626,13 +626,22 @@ function applyPlayerMapView(
 export function boardMapForViewer(
   board: BoardState,
   isMaster: boolean,
-  options?: { watchPlayerScene?: boolean; currentUserId?: number }
+  options?: {
+    watchPlayerScene?: boolean;
+    watchPlayerUserId?: number | null;
+    currentUserId?: number;
+  }
 ): BoardState {
   const views = board.playerViewsByUserId ?? {};
   const viewList = Object.values(views);
 
   if (isMaster && options?.watchPlayerScene) {
-    const view = viewList[0] ?? board.playerMapView ?? null;
+    const watchUid = options.watchPlayerUserId;
+    const view =
+      (watchUid != null ? views[String(watchUid)] : undefined) ??
+      viewList[0] ??
+      board.playerMapView ??
+      null;
     if (view) return applyPlayerMapView(board, view);
   }
   if (isMaster) return board;
@@ -842,7 +851,11 @@ function tokensOnMap(
 export function tokensForViewer(
   board: BoardState,
   isMaster: boolean,
-  options?: { watchPlayerScene?: boolean; currentUserId?: number }
+  options?: {
+    watchPlayerScene?: boolean;
+    watchPlayerUserId?: number | null;
+    currentUserId?: number;
+  }
 ): BoardToken[] {
   const activeMapUrl = board.mapUrl ?? "";
   const views = board.playerViewsByUserId ?? {};
@@ -856,6 +869,21 @@ export function tokensForViewer(
 
   if (isMaster) {
     if (options?.watchPlayerScene) {
+      const watchUid = options.watchPlayerUserId;
+      if (watchUid != null) {
+        const myView = views[String(watchUid)];
+        const myUrl =
+          myView?.mapUrl ?? board.playerMapView?.mapUrl ?? activeMapUrl;
+        return board.tokens.filter((token) => {
+          const scene = resolveTokenSceneMapUrl(token, activeMapUrl);
+          if (scene !== myUrl) return false;
+          if (!hasPerUser) return true;
+          if (token.ownerUserId == null) return true;
+          const ownerView = views[String(token.ownerUserId)];
+          if (!ownerView) return true;
+          return ownerView.mapUrl === myUrl;
+        });
+      }
       const frozenUrls = frozenSceneMapUrls(board);
       if (frozenUrls.size === 0) {
         return board.tokens.filter((token) => token.onPlayerScene);
@@ -1196,18 +1224,33 @@ export function cellsLitByToken(
   return keys;
 }
 
+export type FogViewerOptions = {
+  isMaster: boolean;
+  currentUserId: number;
+  /** Mestre inspeciona a visão de um jogador (névoa / luz). */
+  emulateUserId?: number | null;
+};
+
+function effectiveFogUserId(options: FogViewerOptions): number {
+  if (options.isMaster && options.emulateUserId != null) {
+    return options.emulateUserId;
+  }
+  return options.currentUserId;
+}
+
 export function viewerIgnoresFog(
   board: BoardState,
-  options: { isMaster: boolean; currentUserId: number }
+  options: FogViewerOptions
 ): boolean {
   if (!board.fogEnabled) return true;
-  if (options.isMaster) return true;
-  return (board.fogExemptUserIds ?? []).includes(options.currentUserId);
+  if (options.isMaster && options.emulateUserId == null) return true;
+  const uid = effectiveFogUserId(options);
+  return (board.fogExemptUserIds ?? []).includes(uid);
 }
 
 export function lightSourcesForViewer(
   board: BoardState,
-  options: { isMaster: boolean; currentUserId: number }
+  options: FogViewerOptions
 ): FogLightSource[] {
   const defaultRadius =
     typeof board.visionRadiusSquares === "number"
@@ -1215,11 +1258,15 @@ export function lightSourcesForViewer(
       : DEFAULT_VISION_RADIUS_SQUARES;
   const g = board.gridSize || DEFAULT_GRID_SIZE;
   const sources: FogLightSource[] = [];
+  const viewerId = effectiveFogUserId(options);
+  const masterPeek = options.isMaster && options.emulateUserId != null;
 
   for (const token of board.tokens) {
     if (!isPlayerCharacterToken(token)) continue;
     if (token.secret && !options.isMaster) continue;
-    if (!options.isMaster && token.ownerUserId !== options.currentUserId) {
+    if (masterPeek) {
+      if (token.ownerUserId !== viewerId) continue;
+    } else if (!options.isMaster && token.ownerUserId !== viewerId) {
       continue;
     }
     const ownerKey =
@@ -1242,18 +1289,22 @@ export function lightSourcesForViewer(
 /** Luz atual vista por um jogador: só os próprios tokens PC. */
 export function litCellsForViewer(
   board: BoardState,
-  options: { isMaster: boolean; currentUserId: number }
+  options: FogViewerOptions
 ): Set<string> {
   const defaultRadius =
     typeof board.visionRadiusSquares === "number"
       ? board.visionRadiusSquares
       : DEFAULT_VISION_RADIUS_SQUARES;
   const lit = new Set<string>();
+  const viewerId = effectiveFogUserId(options);
+  const masterPeek = options.isMaster && options.emulateUserId != null;
 
   for (const token of board.tokens) {
     if (!isPlayerCharacterToken(token)) continue;
     if (token.secret && !options.isMaster) continue;
-    if (!options.isMaster && token.ownerUserId !== options.currentUserId) {
+    if (masterPeek) {
+      if (token.ownerUserId !== viewerId) continue;
+    } else if (!options.isMaster && token.ownerUserId !== viewerId) {
       continue;
     }
     const ownerKey =
@@ -1291,12 +1342,13 @@ function tokenInLightSources(
 export function isTokenVisibleThroughFog(
   token: BoardToken,
   board: BoardState,
-  options: { isMaster: boolean; currentUserId: number },
+  options: FogViewerOptions,
   lights?: FogLightSource[]
 ): boolean {
   if (token.secret && !options.isMaster) return false;
   if (viewerIgnoresFog(board, options)) return true;
-  if (token.ownerUserId === options.currentUserId) return true;
+  const viewerId = effectiveFogUserId(options);
+  if (token.ownerUserId === viewerId) return true;
   const sources = lights ?? lightSourcesForViewer(board, options);
   return tokenInLightSources(token, board, sources);
 }

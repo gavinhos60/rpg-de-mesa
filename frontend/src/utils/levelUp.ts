@@ -11,11 +11,11 @@ import {
 import { getFinalAbilities } from "../data/dnd/characterStats";
 import {
   emptyClassSelection,
-  getAlwaysPreparedSpells,
   getSpellLimits,
   getSpellcastingAbility,
 } from "../data/dnd/spellcasting";
 import { getSpell } from "../data/dnd/spells";
+import { countLeveledPrepared } from "./preparedSpellCount";
 import {
   getFourElementsDisciplineLimit,
   getSelectedElementalDisciplines,
@@ -179,12 +179,6 @@ export function getLevelUpIssues(
     const selected = after.spells.byClass[selection.classId] ?? emptyClassSelection();
     const characterClass = DND_CLASSES.find((item) => item.id === selection.classId);
     const name = characterClass?.name ?? selection.classId;
-    const alwaysPrepared = getAlwaysPreparedSpells(
-      selection.subclassId,
-      selection.level,
-      { featureChoices: after.featureChoices }
-    );
-
     const prevCantrips = prev?.cantrips ?? 0;
     if (limits.cantrips > prevCantrips && selected.cantrips.length < limits.cantrips) {
       issues.push(`Escolha os truques de ${name}.`);
@@ -207,9 +201,7 @@ export function getLevelUpIssues(
 
     if (limits.prepared !== null && limits.prepared > 0) {
       const prevPrepared = prev?.prepared ?? 0;
-      const prepared = selected.prepared.filter(
-        (id) => !alwaysPrepared.includes(id)
-      ).length;
+      const prepared = countLeveledPrepared(selected.prepared);
 
       if (limits.prepared > prevPrepared && prepared < limits.prepared) {
         issues.push(`Prepare as magias de ${name}.`);

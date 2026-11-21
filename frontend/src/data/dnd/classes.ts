@@ -740,6 +740,11 @@ export const DND_CLASSES: CharacterClass[] = [
                 name: "Mestre das Feras",
                 level: 3,
             },
+            {
+                id: "gloom-stalker",
+                name: "Espreitador Sombrio",
+                level: 3,
+            },
         ],
     },
 

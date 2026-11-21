@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Spell } from "../../types/character";
 import { listCastableSpellSlotLevels } from "../../utils/characterResources";
 import type { CharacterFormData } from "../../types/character";
@@ -25,6 +25,15 @@ export function SpellCastConfirm({
   const [slotLevel, setSlotLevel] = useState(
     () => slotOptions[0]?.level ?? spell.level
   );
+
+  useEffect(() => {
+    if (spell.level <= 0) return;
+    if (slotOptions.length === 0) return;
+    const valid = slotOptions.some((item) => item.level === slotLevel);
+    if (!valid) {
+      setSlotLevel(slotOptions[0].level);
+    }
+  }, [slotOptions, slotLevel, spell.level]);
 
   const canCast = spell.level <= 0 || slotOptions.length > 0;
 
@@ -151,12 +160,19 @@ export function SpellCastConfirm({
           <RibbonButton
             type="button"
             disabled={!canCast}
-            onClick={() =>
+            onClick={() => {
+              const resolvedSlot =
+                spell.level > 0
+                  ? slotOptions.find((item) => item.level === slotLevel)
+                      ?.level ??
+                    slotOptions[0]?.level ??
+                    spell.level
+                  : 0;
               onConfirm({
                 advantage,
-                slotLevel: spell.level > 0 ? slotLevel : 0,
-              })
-            }
+                slotLevel: resolvedSlot,
+              });
+            }}
           >
             Conjurar
           </RibbonButton>

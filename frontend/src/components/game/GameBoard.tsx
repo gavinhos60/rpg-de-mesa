@@ -150,6 +150,8 @@ interface GameBoardProps {
   placeOnSecretLayer?: boolean;
   /** Mestre inspeciona o mapa congelado dos jogadores. */
   watchPlayerScene?: boolean;
+  /** Jogador cuja visão (mapa/névoa) o mestre inspeciona. */
+  watchPlayerUserId?: number | null;
   /** Incrementa para limpar marcações locais (não transmitidas). */
   localAnnotationResetKey?: number;
   /** Remoção explícita (socket token:remove) — evita race no board:update. */
@@ -569,6 +571,7 @@ export function GameBoard({
   onDropCharacter,
   placeOnSecretLayer = false,
   watchPlayerScene = false,
+  watchPlayerUserId = null,
   localAnnotationResetKey = 0,
   onRemoveTokens,
   onRollTokenInitiative,
@@ -694,18 +697,21 @@ export function GameBoard({
     () =>
       boardMapForViewer(board, isMaster, {
         watchPlayerScene,
+        watchPlayerUserId,
         currentUserId,
       }),
-    [board, isMaster, watchPlayerScene, currentUserId]
+    [board, isMaster, watchPlayerScene, watchPlayerUserId, currentUserId]
   );
-  const viewTokens = useMemo(
-    () =>
-      tokensForViewer(board, isMaster, {
-        watchPlayerScene,
-        currentUserId,
-      }),
-    [board, isMaster, watchPlayerScene, currentUserId]
-  );
+  const viewTokens = useMemo(() => {
+    const raw = tokensForViewer(board, isMaster, {
+      watchPlayerScene,
+      watchPlayerUserId,
+      currentUserId,
+    });
+    const kindOrder = (token: BoardToken) =>
+      token.kind === "pc" ? 2 : token.kind === "npc" ? 1 : 0;
+    return [...raw].sort((a, b) => kindOrder(a) - kindOrder(b));
+  }, [board, isMaster, watchPlayerScene, watchPlayerUserId, currentUserId]);
   const sceneBoard = useMemo(
     () => ({ ...mapBoard, tokens: viewTokens }),
     [mapBoard, viewTokens]
@@ -778,8 +784,13 @@ export function GameBoard({
   const displayScale = scale;
   const minScale = Math.min(MIN_SCALE, fitScale * 0.85);
   const fogViewer = useMemo(
-    () => ({ isMaster, currentUserId }),
-    [isMaster, currentUserId]
+    () => ({
+      isMaster,
+      currentUserId,
+      emulateUserId:
+        isMaster && watchPlayerScene ? watchPlayerUserId ?? undefined : undefined,
+    }),
+    [isMaster, currentUserId, watchPlayerScene, watchPlayerUserId]
   );
   const ignoresFog = viewerIgnoresFog(board, fogViewer);
   const showFog = Boolean(board.fogEnabled) && !ignoresFog;
@@ -1724,9 +1735,11 @@ export function GameBoard({
   clearRulerSessionRef.current = clearRulerSession;
 
   function handleBoardPointerDown(event: React.PointerEvent) {
+    const onToken = Boolean((event.target as HTMLElement).dataset.token);
     if (
       event.target !== event.currentTarget &&
-      (event.target as HTMLElement).dataset.token
+      onToken &&
+      !(tool === "ruler" && measureSettings.shape === "ping")
     ) {
       return;
     }
@@ -1801,10 +1814,11 @@ export function GameBoard({
     }
 
     if (tool === "ruler" && measureSettings.shape === "ping") {
+      const snapForPing = onToken ? "none" : measureSettings.snap;
       const snapped = applyMeasureSnap(
         point,
         gridSize,
-        measureSettings.snap,
+        snapForPing,
         isHex
       );
       onEffectPing?.({
@@ -2389,6 +2403,8 @@ export function GameBoard({
             const highlighted =
               !selected && highlightedTokenIds.includes(token.id);
             const emphasize = selected || highlighted;
+            const tokenZ =
+              token.kind === "pc" ? 16 : token.kind === "npc" ? 12 : 8;
             const showHp =
               typeof token.hpMax === "number" ||
               typeof token.hpCurrent === "number";
@@ -2479,7 +2495,7 @@ export function GameBoard({
                   top: renderY,
                   width: size,
                   height: size,
-                  zIndex: emphasize || dragging ? 20 : 10,
+                  zIndex: emphasize || dragging ? tokenZ + 12 : tokenZ,
                   // Sem transition de posição: ecos live + CSS = "andar/rollback".
                   transition: "none",
                   willChange: dragging ? "left, top" : undefined,
@@ -2733,8 +2749,11 @@ export function GameBoard({
 
                     if (tool === "ruler") {
                       if (measureSettings.shape === "ping") {
+                        const clickPoint = localPoint(event);
                         const origin = applyMeasureSnap(
-                          tokenCenterPoint(token),
+                          measureSettings.snap === "none"
+                            ? clickPoint
+                            : tokenCenterPoint(token),
                           gridSize,
                           measureSettings.snap,
                           isHex
@@ -2750,8 +2769,13 @@ export function GameBoard({
                         });
                         return;
                       }
+                      const clickPoint = localPoint(event);
+                      const anchor =
+                        measureSettings.snap === "none"
+                          ? clickPoint
+                          : tokenCenterPoint(token);
                       const origin = applyMeasureSnap(
-                        tokenCenterPoint(token),
+                        anchor,
                         gridSize,
                         measureSettings.snap,
                         isHex

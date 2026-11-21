@@ -212,9 +212,9 @@ export function formatAsiFeatChoiceLines(
 }
 
 export function getAsiMilestones(
-    classes: CharacterClassSelection[]
+    classes: CharacterClassSelection[] | null | undefined
 ): AsiMilestone[] {
-    return classes.flatMap((selection) =>
+    return (classes ?? []).flatMap((selection) =>
         (CLASS_ASI_LEVELS[selection.classId] ?? [])
             .filter((level) => selection.level >= level)
             .map((level) => ({
@@ -227,7 +227,7 @@ export function getAsiMilestones(
 
 export function getAsiFeatSkills(data: CharacterFormData): Skill[] {
     const validKeys = new Set(
-        getAsiMilestones(data.classes).map((milestone) => milestone.key)
+        getAsiMilestones(data.classes ?? []).map((milestone) => milestone.key)
     );
 
     return Object.entries(data.asiSelections).flatMap(([key, selection]) => {
@@ -252,7 +252,7 @@ export function getFeatSavingThrowAbilities(data: CharacterFormData): Ability[] 
     if (initialAbility) abilities.push(initialAbility as Ability);
 
     const validKeys = new Set(
-        getAsiMilestones(data.classes).map((milestone) => milestone.key)
+        getAsiMilestones(data.classes ?? []).map((milestone) => milestone.key)
     );
     Object.entries(data.asiSelections).forEach(([key, selection]) => {
         if (

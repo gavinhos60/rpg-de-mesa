@@ -469,6 +469,21 @@ export function emitEffectPing(
 }
 
 /** Avisa a sala que a ficha/recursos de um personagem mudaram. */
+export function emitPortraitShow(
+  socket: Socket,
+  sessionId: number,
+  payload: { imageUrl: string; title?: string }
+): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    socket.emit(
+      "portrait:show",
+      { sessionId, ...payload },
+      (response: { ok: boolean; error?: string }) =>
+        resolve(response ?? { ok: false })
+    );
+  });
+}
+
 export function emitCharacterUpdated(
   socket: Socket,
   sessionId: number,

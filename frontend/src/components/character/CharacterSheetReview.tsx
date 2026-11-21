@@ -123,6 +123,8 @@ interface CharacterSheetReviewProps {
     onChange?: Dispatch<SetStateAction<CharacterFormData>>;
     allowAbilityNameEdit?: boolean;
     onPersistAbilityNames?: (data: CharacterFormData) => Promise<void>;
+    /** Mestre: exibir retrato para todos na mesa. */
+    onShareAvatar?: () => void;
 }
 
 const ALIGNMENT_NAMES: Record<string, string> = {
@@ -173,6 +175,7 @@ export function CharacterSheetReview({
     onChange,
     allowAbilityNameEdit = false,
     onPersistAbilityNames,
+    onShareAvatar,
 }: CharacterSheetReviewProps) {
     const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -380,15 +383,36 @@ export function CharacterSheetReview({
         >
             <div className="mb-6 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center" style={{ borderColor: "var(--color-border)" }}>
                 {data.avatar ? (
-                    <img
-                        src={data.avatar}
-                        alt={data.name || "Avatar"}
-                        className="h-20 w-20 shrink-0 rounded-full object-cover"
-                        style={{
-                            boxShadow: "0 0 0 3px var(--color-border), 0 0 0 5px var(--color-border-strong)",
-                            backgroundColor: "#1A140F",
-                        }}
-                    />
+                    onShareAvatar ? (
+                        <button
+                            type="button"
+                            title="Mostrar retrato a todos"
+                            onClick={onShareAvatar}
+                            className="h-20 w-20 shrink-0 overflow-hidden rounded-full p-0"
+                            style={{
+                                boxShadow:
+                                    "0 0 0 3px var(--color-border), 0 0 0 5px var(--color-border-strong)",
+                                backgroundColor: "#1A140F",
+                            }}
+                        >
+                            <img
+                                src={data.avatar}
+                                alt={data.name || "Avatar"}
+                                className="h-full w-full object-cover"
+                            />
+                        </button>
+                    ) : (
+                        <img
+                            src={data.avatar}
+                            alt={data.name || "Avatar"}
+                            className="h-20 w-20 shrink-0 rounded-full object-cover"
+                            style={{
+                                boxShadow:
+                                    "0 0 0 3px var(--color-border), 0 0 0 5px var(--color-border-strong)",
+                                backgroundColor: "#1A140F",
+                            }}
+                        />
+                    )
                 ) : (
                     <div
                         className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full text-2xl"

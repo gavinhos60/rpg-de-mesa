@@ -27,7 +27,7 @@ function parseHpValue(hp: string): number {
 
 function parseAcValue(ac: string): number {
   const match = ac.match(/\d+/);
-  return match ? Number(ac[0]) : 10;
+  return match ? Number(match[0]) : 10;
 }
 
 function formatSpeed(sheet: CustomMonsterSheet): string {

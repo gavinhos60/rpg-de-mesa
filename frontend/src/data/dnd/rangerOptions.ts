@@ -16,6 +16,7 @@ export const FAVORED_ENEMY_TYPES = [
   { id: "fey", name: "Fadas" },
   { id: "fiends", name: "Corruptores" },
   { id: "giants", name: "Gigantes" },
+  { id: "humanoids", name: "Humanoides" },
   { id: "monstrosities", name: "Monstruosidades" },
   { id: "oozes", name: "Limos" },
   { id: "plants", name: "Plantas" },

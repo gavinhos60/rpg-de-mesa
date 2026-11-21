@@ -11,7 +11,6 @@ import { getResolvedAbilityScoreChoices, getResolvedSkillChoices, getResolvedSki
 import { getSpell } from "./spells";
 import {
     emptyClassSelection,
-    getAlwaysPreparedSpells,
     getSpellLimits,
     getSpellcastingAbility,
     getTalentSpellClass,
@@ -23,6 +22,7 @@ import {
     getSelectedElementalDisciplines,
 } from "./elementalDisciplines";
 import { getPactBoon } from "./eldritchInvocations";
+import { countLeveledPrepared } from "../../utils/preparedSpellCount";
 import { getClassFeatureChoiceIssues } from "./classFeatureChoices";
 import { isEquipmentChoiceComplete } from "../../utils/startingEquipment";
 import { getAllWarlockChoicesIssues, getWarlockPactExtrasIssues } from "./warlockPact";
@@ -330,12 +330,6 @@ function spellIssues(data: CharacterFormData): string[] {
         const selected = data.spells.byClass[selection.classId] ?? emptyClassSelection();
         const characterClass = DND_CLASSES.find((item) => item.id === selection.classId);
         const name = characterClass?.name ?? selection.classId;
-        const alwaysPrepared = getAlwaysPreparedSpells(
-            selection.subclassId,
-            selection.level,
-            { featureChoices: data.featureChoices }
-        );
-
         if (selected.cantrips.length < limits.cantrips) {
             issues.push(`Escolha os truques de ${name}.`);
         }
@@ -355,10 +349,7 @@ function spellIssues(data: CharacterFormData): string[] {
         }
 
         if (limits.prepared !== null && limits.prepared > 0) {
-            const prepared = selected.prepared.filter(
-                (id) => !alwaysPrepared.includes(id)
-            ).length;
-
+            const prepared = countLeveledPrepared(selected.prepared);
             if (prepared < limits.prepared) {
                 issues.push(`Prepare as magias de ${name}.`);
             }

@@ -4,6 +4,9 @@ import { getFinalAbilities } from "../data/dnd/characterStats";
 import { getProficiencyBonus } from "../data/dnd/rules";
 import { getSpellDetail, type SpellDetail } from "../data/dnd/spellDetails";
 import { getSpellcastingAbility } from "../data/dnd/spellcasting";
+import { scaleSpellDamageForSlot } from "./spellUpcastDamage";
+
+export { scaleSpellDamageForSlot } from "./spellUpcastDamage";
 
 export type CharacterSheetAction = {
   actionName: string;
@@ -98,9 +101,14 @@ function detectSaveLabel(text: string): string | null {
 
 export function buildSpellAction(
   data: CharacterFormData,
-  spell: Spell
+  spell: Spell,
+  options?: { slotLevel?: number }
 ): CharacterSheetAction {
   const detail: SpellDetail | undefined = getSpellDetail(spell.id);
+  const slotLevel =
+    options?.slotLevel != null && options.slotLevel > 0
+      ? options.slotLevel
+      : spell.level;
   const fullText = [
     spell.description,
     detail?.text,
@@ -111,7 +119,9 @@ export function buildSpellAction(
 
   const stats = resolveSpellcastingStats(data);
   const level = characterLevel(data);
-  const sourceForDamage = detail?.text || spell.description || "";
+  const sourceForDamage = [detail?.text, spell.description]
+    .filter(Boolean)
+    .join(" ");
 
   let damage: string | null = null;
   if (spell.level === 0) {
@@ -122,7 +132,14 @@ export function buildSpellAction(
     );
   } else {
     const dice = extractDiceNotations(sourceForDamage);
-    damage = dice.length > 0 ? dice.join("+") : null;
+    const base = dice.length > 0 ? dice.join("+") : null;
+    damage = scaleSpellDamageForSlot(
+      base,
+      spell.level,
+      slotLevel,
+      detail?.higherLevels,
+      sourceForDamage
+    );
   }
 
   const hasSave = /teste de resistência/i.test(fullText);

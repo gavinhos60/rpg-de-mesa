@@ -60,10 +60,10 @@ export function getAbilityBonuses(
     );
 
     const validAsiKeys = new Set(
-        getAsiMilestones(data.classes).map((milestone) => milestone.key)
+        getAsiMilestones(data.classes ?? []).map((milestone) => milestone.key)
     );
 
-    Object.entries(data.asiSelections).forEach(([key, selection]) => {
+    Object.entries(data.asiSelections ?? {}).forEach(([key, selection]) => {
         if (!validAsiKeys.has(key)) return;
 
         if (selection.kind === "ability") {
@@ -81,19 +81,29 @@ export function getAbilityBonuses(
     return bonuses;
 }
 
+const FALLBACK_ABILITIES: Record<Ability, number> = {
+    strength: 10,
+    dexterity: 10,
+    constitution: 10,
+    intelligence: 10,
+    wisdom: 10,
+    charisma: 10,
+};
+
 export function getFinalAbilities(
     data: CharacterFormData
 ): Record<Ability, number> {
 
     const bonuses = getAbilityBonuses(data);
+    const base = { ...FALLBACK_ABILITIES, ...(data.abilities ?? {}) };
 
     return {
-        strength: capScore(data.abilities.strength + bonuses.strength),
-        dexterity: capScore(data.abilities.dexterity + bonuses.dexterity),
-        constitution: capScore(data.abilities.constitution + bonuses.constitution),
-        intelligence: capScore(data.abilities.intelligence + bonuses.intelligence),
-        wisdom: capScore(data.abilities.wisdom + bonuses.wisdom),
-        charisma: capScore(data.abilities.charisma + bonuses.charisma),
+        strength: capScore(base.strength + bonuses.strength),
+        dexterity: capScore(base.dexterity + bonuses.dexterity),
+        constitution: capScore(base.constitution + bonuses.constitution),
+        intelligence: capScore(base.intelligence + bonuses.intelligence),
+        wisdom: capScore(base.wisdom + bonuses.wisdom),
+        charisma: capScore(base.charisma + bonuses.charisma),
     };
 }
 

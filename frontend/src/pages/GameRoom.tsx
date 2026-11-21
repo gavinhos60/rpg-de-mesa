@@ -14,6 +14,7 @@ import {
   type SavedCustomMonster,
 } from "../services/monster.service";
 import { customMonsterToMonster } from "../utils/customMonsterAdapter";
+import { normalizeCharacterFormData } from "../utils/normalizeCharacterFormData";
 import {
   applyAbilityDisplayDescription,
   applyAbilityDisplayName,
@@ -36,6 +37,7 @@ import {
   emitChatMessage,
   emitCharacterAction,
   emitCharacterUpdated,
+  emitPortraitShow,
   emitCheckRequest,
   emitCombatEnd,
   emitCombatNext,
@@ -94,6 +96,7 @@ import {
 import {
   buildFeatureAction,
   buildSpellAction,
+  resolveSpellcastingStats,
 } from "../utils/spellRoll";
 import { hitPointsFromSheet } from "../utils/characterCombat";
 import { getMonsterById, type Monster } from "../data/dnd/monsters";
@@ -104,6 +107,7 @@ import { MasterPanel } from "../components/game/MasterPanel";
 import { PlayerPanel } from "../components/game/PlayerPanel";
 import { PlayableSheetDrawer } from "../components/game/PlayableSheetDrawer";
 import { MonsterSheetDrawer } from "../components/game/MonsterSheetDrawer";
+import { PortraitSpotlight } from "../components/game/PortraitSpotlight";
 import { CheckPrompt } from "../components/game/CheckPrompt";
 import { InitiativePrompt } from "../components/game/InitiativePrompt";
 import { TurnClock } from "../components/game/TurnClock";
@@ -147,6 +151,7 @@ export function GameRoom() {
 
   const [socket, setSocket] = useState<Socket | null>(null);
   const [sessionId, setSessionId] = useState<number | null>(null);
+  const sessionIdRef = useRef<number | null>(null);
   const [role, setRole] = useState<"MASTER" | "PLAYER">("PLAYER");
   const [campaignName, setCampaignName] = useState("");
   const [characters, setCharacters] = useState<CampaignCharacterLite[]>([]);
@@ -169,6 +174,13 @@ export function GameRoom() {
   const [tool, setTool] = useState<BoardTool>("select");
   const [placeOnSecretLayer, setPlaceOnSecretLayer] = useState(false);
   const [watchPlayerScene, setWatchPlayerScene] = useState(false);
+  const [watchPlayerUserId, setWatchPlayerUserId] = useState<number | null>(
+    null
+  );
+  const [portraitSpotlight, setPortraitSpotlight] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [diceFx, setDiceFx] = useState<{
@@ -191,9 +203,20 @@ export function GameRoom() {
   const [sheetReadOnly, setSheetReadOnly] = useState(false);
 
   function getOpenCharacterSheet(): CharacterFormData | null {
-    if (openCharacterSheetRef.current) return openCharacterSheetRef.current;
+    const hints = openCharacter
+      ? { className: openCharacter.className, level: openCharacter.level }
+      : undefined;
+    if (openCharacterSheetRef.current) {
+      return (
+        normalizeCharacterFormData(openCharacterSheetRef.current, hints) ??
+        openCharacterSheetRef.current
+      );
+    }
     if (openCharacter?.sheet && typeof openCharacter.sheet === "object") {
-      return openCharacter.sheet as CharacterFormData;
+      return normalizeCharacterFormData(
+        openCharacter.sheet as CharacterFormData,
+        hints
+      );
     }
     return null;
   }
@@ -216,6 +239,9 @@ export function GameRoom() {
   const [openMonster, setOpenMonster] = useState<Monster | null>(null);
   const [monsterDisplayName, setMonsterDisplayName] = useState<string>("");
   const [monsterTokenId, setMonsterTokenId] = useState<string | null>(null);
+  const [openCharacterTokenId, setOpenCharacterTokenId] = useState<
+    string | null
+  >(null);
   const [monsterTokenHp, setMonsterTokenHp] = useState<{
     current?: number;
     max?: number;
@@ -247,6 +273,35 @@ export function GameRoom() {
   userIdRef.current = user?.id;
   const roleRef = useRef(role);
   roleRef.current = role;
+  sessionIdRef.current = sessionId;
+
+  useEffect(() => {
+    if (!watchPlayerScene) return;
+    const views = board.playerViewsByUserId ?? {};
+    const playerIds = members
+      .filter((member) => member.role === "PLAYER")
+      .map((member) => member.userId);
+    const viewIds = Object.keys(views).map(Number);
+    const candidates =
+      playerIds.filter((id) => viewIds.includes(id)).length > 0
+        ? playerIds.filter((id) => viewIds.includes(id))
+        : playerIds.length > 0
+          ? playerIds
+          : viewIds;
+    if (candidates.length === 0) return;
+    if (
+      watchPlayerUserId != null &&
+      candidates.includes(watchPlayerUserId)
+    ) {
+      return;
+    }
+    setWatchPlayerUserId(candidates[0]);
+  }, [
+    board.playerViewsByUserId,
+    members,
+    watchPlayerScene,
+    watchPlayerUserId,
+  ]);
 
   function mergeChatMessage(
     message: ChatMessage,
@@ -529,6 +584,34 @@ export function GameRoom() {
           setCombat(next);
         });
 
+        currentSocket.on(
+          "portrait:show",
+          (payload: { imageUrl?: string; title?: string }) => {
+            const url = String(payload?.imageUrl ?? "").trim();
+            if (!url) return;
+            setPortraitSpotlight({
+              url,
+              title: String(payload?.title ?? "").trim(),
+            });
+          }
+        );
+
+        const resyncSession = async () => {
+          const sid = sessionIdRef.current;
+          if (!sid || !currentSocket?.connected) return;
+          try {
+            const joined = await joinSession(currentSocket, sid);
+            if (joined.ok && joined.state) {
+              applyState(joined.state);
+            }
+          } catch (err) {
+            console.error(err);
+          }
+        };
+        currentSocket.io.on("reconnect", () => {
+          void resyncSession();
+        });
+
         currentSocket.on("papyrus:state", (items: Papyrus[]) => {
           const raw = Array.isArray(items) ? items : [];
           const uid = userIdRef.current;
@@ -809,16 +892,27 @@ export function GameRoom() {
                 character.playerId === user.id
             ))
       );
-      await openCharacterSheet(token.characterId, !isOwn);
+      await openCharacterSheet(token.characterId, !isOwn, token.id);
     } catch (err) {
       console.error(err);
       alert("Não foi possível abrir a ficha deste NPC.");
     }
   }
 
-  async function openCharacterSheet(characterId: number, readOnly: boolean) {
+  async function openCharacterSheet(
+    characterId: number,
+    readOnly: boolean,
+    tokenId?: string
+  ) {
     await withActionBusy("Abrindo ficha…", async () => {
+      setOpenCharacterTokenId(tokenId ?? null);
       const full = await getCharacterById(characterId);
+      const normalizedSheet = normalizeCharacterFormData(
+        full.sheet && typeof full.sheet === "object"
+          ? (full.sheet as CharacterFormData)
+          : null,
+        { className: full.className, level: full.level }
+      );
       const lite: CampaignCharacterLite = {
         id: full.id,
         name: full.name,
@@ -826,10 +920,13 @@ export function GameRoom() {
         race: full.race,
         level: full.level,
         avatar: full.avatar,
-        sheet: full.sheet,
+        sheet: normalizedSheet ?? full.sheet,
         playerId: full.playerId,
         player: full.player,
       };
+      if (normalizedSheet) {
+        openCharacterSheetRef.current = normalizedSheet;
+      }
       setCharacters((previous) =>
         previous.map((character) =>
           character.id === lite.id ? { ...character, ...lite } : character
@@ -953,6 +1050,17 @@ export function GameRoom() {
     });
   }
 
+  async function handleSharePortrait(imageUrl: string, title: string) {
+    if (!isMaster || !socket || !sessionId) return;
+    const result = await emitPortraitShow(socket, sessionId, {
+      imageUrl,
+      title,
+    });
+    if (!result.ok) {
+      alert(result.error || "Não foi possível exibir o retrato.");
+    }
+  }
+
   async function handleCastSpell(
     spell: Spell,
     options?: { advantage?: boolean; slotLevel?: number }
@@ -980,7 +1088,12 @@ export function GameRoom() {
         await persistSheetResources(openCharacter.id, spent.sheet);
       }
 
-      const action = buildSpellAction(spent.sheet, spell);
+      const action = buildSpellAction(spent.sheet, spell, { slotLevel });
+      const castStats = resolveSpellcastingStats(spent.sheet);
+      const spellDamage =
+        action.damage && castStats.modifier !== 0
+          ? `${action.damage}${castStats.modifier >= 0 ? `+${castStats.modifier}` : castStats.modifier}`
+          : action.damage;
       const upcastNote =
         slotLevel > spell.level
           ? `\nConjurada com espaço de ${slotLevel}º círculo.`
@@ -989,6 +1102,7 @@ export function GameRoom() {
         characterId: openCharacter.id,
         characterName: openCharacter.name,
         ...action,
+        damage: spellDamage,
         description: [action.description, upcastNote.trim()]
           .filter(Boolean)
           .join("\n"),
@@ -1035,19 +1149,31 @@ export function GameRoom() {
           character.sheet && typeof character.sheet === "object"
             ? (character.sheet as CharacterFormData)
             : null;
-        if (!sheet) {
+        const needsFull =
+          !sheet || !Array.isArray(sheet.classes) || sheet.classes.length === 0;
+        if (needsFull) {
           try {
             const full = await getCharacterById(character.id);
-            sheet =
+            sheet = normalizeCharacterFormData(
               full.sheet && typeof full.sheet === "object"
                 ? (full.sheet as CharacterFormData)
-                : null;
+                : null,
+              { className: full.className, level: full.level }
+            );
           } catch {
             continue;
           }
+        } else {
+          sheet = normalizeCharacterFormData(sheet, {
+            className: character.className,
+            level: character.level,
+          });
         }
         if (!sheet) continue;
-        const rested = applyRestToSheet(sheet, kind);
+        const rested = applyRestToSheet(sheet, kind, {
+          className: character.className,
+          level: character.level,
+        });
         await persistSheetResources(character.id, rested);
       }
       if (socket && sessionId && user) {
@@ -1233,6 +1359,32 @@ export function GameRoom() {
     if (isMaster) return true;
     const token = board.tokens.find((item) => item.id === tokenId);
     return Number(token?.ownerUserId) === Number(user.id);
+  }
+
+  function persistTokenDisplayName(tokenId: string, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    handleBoardChange({
+      ...board,
+      tokens: board.tokens.map((token) =>
+        token.id === tokenId ? { ...token, name: trimmed } : token
+      ),
+    });
+  }
+
+  function handleMonsterCreatureNameChange(name: string) {
+    if (!monsterTokenId || !canEditMonsterToken(monsterTokenId)) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setMonsterDisplayName(trimmed);
+    persistTokenDisplayName(monsterTokenId, trimmed);
+  }
+
+  function handleNpcTokenDisplayNameChange(name: string) {
+    if (!openCharacterTokenId || !isMaster) return;
+    const token = board.tokens.find((item) => item.id === openCharacterTokenId);
+    if (!token || token.kind !== "npc") return;
+    persistTokenDisplayName(openCharacterTokenId, name);
   }
 
   function handleMonsterFeatureDisplayNameChange(
@@ -1975,6 +2127,9 @@ export function GameRoom() {
                       onPlaceOnSecretLayerChange={setPlaceOnSecretLayer}
                       watchPlayerScene={watchPlayerScene}
                       onWatchPlayerSceneChange={setWatchPlayerScene}
+                      watchPlayerUserId={watchPlayerUserId}
+                      onWatchPlayerUserIdChange={setWatchPlayerUserId}
+                      campaignMembers={members}
                       onOpenSheet={(character) => {
                         void openCharacterSheet(character.id, false).catch((err) => {
                           console.error(err);
@@ -2058,6 +2213,9 @@ export function GameRoom() {
                 }))}
               placeOnSecretLayer={placeOnSecretLayer}
               watchPlayerScene={isMaster && watchPlayerScene}
+              watchPlayerUserId={
+                isMaster && watchPlayerScene ? watchPlayerUserId : null
+              }
               localAnnotationResetKey={localAnnotationResetKey}
               onMoveToken={handleTokenMove}
               onMoveTokens={handleTokensMove}
@@ -2178,12 +2336,37 @@ export function GameRoom() {
 
       {actionBusy ? <ActionLoadingOverlay label={actionBusy} /> : null}
 
+      {portraitSpotlight ? (
+        <PortraitSpotlight
+          url={portraitSpotlight.url}
+          title={portraitSpotlight.title || undefined}
+          onClose={() => setPortraitSpotlight(null)}
+        />
+      ) : null}
+
       {openCharacter && (
         <PlayableSheetDrawer
           character={openCharacter}
           readOnly={sheetReadOnly}
+          tokenDisplayName={
+            openCharacterTokenId
+              ? board.tokens.find((token) => token.id === openCharacterTokenId)
+                  ?.name
+              : undefined
+          }
+          canEditTokenName={
+            isMaster &&
+            sheetReadOnly &&
+            openCharacterTokenId != null &&
+            board.tokens.find((token) => token.id === openCharacterTokenId)
+              ?.kind === "npc"
+          }
+          onTokenDisplayNameChange={handleNpcTokenDisplayNameChange}
           allowInventoryEdit={isMaster}
-          onClose={() => setOpenCharacter(null)}
+          onClose={() => {
+            setOpenCharacter(null);
+            setOpenCharacterTokenId(null);
+          }}
           onRollSkill={(skill: Skill, options) =>
             handleSheetRoll("skill", skill, options)
           }
@@ -2218,6 +2401,9 @@ export function GameRoom() {
             sheetReadOnly ? undefined : handlePersistAbilityNames
           }
           onSheetSync={sheetReadOnly ? undefined : handleOpenCharacterSheetSync}
+          onSharePortrait={
+            isMaster ? handleSharePortrait : undefined
+          }
         />
       )}
 
@@ -2246,6 +2432,11 @@ export function GameRoom() {
             handleMonsterFeatureDisplayDescriptionChange
           }
           onAction={handleMonsterAction}
+          onSharePortrait={
+            isMaster ? handleSharePortrait : undefined
+          }
+          canEditCreatureName={canEditMonsterToken(monsterTokenId)}
+          onCreatureNameChange={handleMonsterCreatureNameChange}
           onClose={() => {
             setOpenMonster(null);
             setMonsterDisplayName("");

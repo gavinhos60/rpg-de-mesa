@@ -11,6 +11,7 @@ import {
   type MonsterActionSection,
 } from "../../utils/abilityDisplayNames";
 import { shouldIgnoreFeatureCardActivation } from "../../utils/featureEditClick";
+import { EditableSheetTitle } from "./EditableSheetTitle";
 
 export type MonsterSheetActionPayload = {
   monsterName: string;
@@ -46,6 +47,9 @@ interface MonsterSheetDrawerProps {
     customDescription: string
   ) => void;
   onAction?: (payload: MonsterSheetActionPayload) => void;
+  onSharePortrait?: (imageUrl: string, title: string) => void;
+  canEditCreatureName?: boolean;
+  onCreatureNameChange?: (name: string) => void;
   onClose: () => void;
 }
 
@@ -237,6 +241,9 @@ export function MonsterSheetDrawer({
   onFeatureDisplayNameChange,
   onFeatureDisplayDescriptionChange,
   onAction,
+  onSharePortrait,
+  canEditCreatureName = false,
+  onCreatureNameChange,
   onClose,
 }: MonsterSheetDrawerProps) {
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -333,13 +340,13 @@ export function MonsterSheetDrawer({
           className="flex items-start justify-between gap-3 border-b px-4 py-3"
           style={{ borderColor: "var(--color-border)" }}
         >
-          <div>
-            <h2
-              className="text-xl text-[var(--color-ink)]"
-              style={{ fontFamily: "'Cinzel', serif", fontWeight: 600 }}
-            >
-              {creatureName}
-            </h2>
+          <div className="min-w-0 flex-1">
+            <EditableSheetTitle
+              displayName={creatureName}
+              defaultName={monster.name}
+              editable={canEditCreatureName && Boolean(onCreatureNameChange)}
+              onSave={(name) => onCreatureNameChange?.(name)}
+            />
             <p className="text-xs text-[var(--color-ink-soft)]">
               {monster.sizeLabel} {monster.type}, {monster.alignment}
             </p>
@@ -359,12 +366,30 @@ export function MonsterSheetDrawer({
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-          <img
-            src={monsterPortraitUrl(monster)}
-            alt={monster.name}
-            className="mx-auto max-h-48 border object-contain"
-            style={{ borderColor: "var(--color-border)", backgroundColor: "#1A140F" }}
-          />
+          {onSharePortrait ? (
+            <button
+              type="button"
+              title="Mostrar imagem a todos"
+              onClick={() =>
+                onSharePortrait(monsterPortraitUrl(monster), creatureName)
+              }
+              className="mx-auto block max-h-48 border p-0"
+              style={{ borderColor: "var(--color-border)", backgroundColor: "#1A140F" }}
+            >
+              <img
+                src={monsterPortraitUrl(monster)}
+                alt={monster.name}
+                className="max-h-48 object-contain"
+              />
+            </button>
+          ) : (
+            <img
+              src={monsterPortraitUrl(monster)}
+              alt={monster.name}
+              className="mx-auto max-h-48 border object-contain"
+              style={{ borderColor: "var(--color-border)", backgroundColor: "#1A140F" }}
+            />
+          )}
 
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div className="border px-3 py-2" style={{ borderColor: "var(--color-border)" }}>

@@ -10,7 +10,7 @@ import {
 } from "../services/sessions.service";
 import { prisma } from "../lib/prisma";
 import { setGameIo } from "./io";
-import { rollDice, rollD20WithModifier, rollCompoundDice, isCriticalHit, applyCriticalDamage } from "../lib/dice";
+import { rollChatDice, rollD20WithModifier, rollCompoundDice, isCriticalHit, applyCriticalDamage } from "../lib/dice";
 import {
   getAbilityLabel,
   getSkillLabel,
@@ -553,6 +553,35 @@ export function attachGameSocket(httpServer: HttpServer) {
     );
 
     socket.on(
+      "portrait:show",
+      async (
+        payload: { sessionId: number; imageUrl?: string; title?: string },
+        ack?
+      ) => {
+        try {
+          const { membership, room } = await loadContext(
+            Number(payload.sessionId)
+          );
+          if (membership.role !== "MASTER") {
+            ack?.({ ok: false, error: "Apenas o mestre pode exibir retratos" });
+            return;
+          }
+          const imageUrl = String(payload.imageUrl ?? "").trim();
+          if (!imageUrl) {
+            ack?.({ ok: false, error: "Imagem inválida" });
+            return;
+          }
+          const title = String(payload.title ?? "").trim();
+          io.to(room).emit("portrait:show", { imageUrl, title });
+          ack?.({ ok: true });
+        } catch (error) {
+          console.error(error);
+          ack?.({ ok: false, error: "Falha ao exibir retrato" });
+        }
+      }
+    );
+
+    socket.on(
       "chat:message",
       async (
         payload: { sessionId: number; text: string; userName?: string },
@@ -569,7 +598,7 @@ export function attachGameSocket(httpServer: HttpServer) {
           const userName = payload.userName?.trim() || socket.data.email;
 
           if (/^\/r\s+/i.test(text)) {
-            const result = rollDice(text);
+            const result = rollChatDice(text);
             if (!result) {
               ack?.({ ok: false, error: "Notação de dado inválida" });
               return;
