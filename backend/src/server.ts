@@ -84,6 +84,7 @@ app.get("/api/debug/db-latency", async (_req, res) => {
 
 attachGameSocket(server);
 
-server.listen(3000, () => {
-  console.log("🚀 API rodando em http://localhost:3000");
+const port = Number(process.env.PORT) || 3000;
+server.listen(port, () => {
+  console.log(`🚀 API rodando na porta ${port}`);
 });
