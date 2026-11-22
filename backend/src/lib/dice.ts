@@ -114,38 +114,58 @@ export function rollD20WithModifier(
   };
 }
 
+function stripRollCommand(raw: string): string {
+  return String(raw)
+    .trim()
+    .replace(/^\/(?:r|roll)\s+/i, "")
+    .replace(/\s+/g, "");
+}
+
+/** Extrai notações «XdY» sem engolir o bônus flat seguinte (ex.: 3d6+6 → 3d6 e +6). */
+function extractDiceTerms(cleaned: string): string[] {
+  return [...cleaned.matchAll(/\d*d\d+/gi)].map((match) => match[0]);
+}
+
+function sumFlatModifiers(outsideDice: string): number {
+  let flat = 0;
+  for (const match of outsideDice.matchAll(/[+-]\d+/g)) {
+    flat += Number(match[0].replace(/\s/g, ""));
+  }
+  return flat;
+}
+
 function rollChatDiceExpression(raw: string): {
   parts: DiceRollResult[];
   total: number;
   publicText: string;
 } | null {
-  const cleaned = String(raw)
-    .trim()
-    .replace(/^\/r\s+/i, "")
-    .replace(/\s+/g, "");
-
-  const matches = cleaned.match(/\d*d\d+(?:[+-]\d+)?/gi);
-  if (!matches?.length) return null;
+  const cleaned = stripRollCommand(raw);
+  const diceTerms = extractDiceTerms(cleaned);
+  if (!diceTerms.length) return null;
 
   const parts: DiceRollResult[] = [];
-  for (const match of matches) {
-    const rolled = rollDice(match);
-    if (rolled) parts.push(rolled);
-  }
-  if (!parts.length) return null;
-
-  const withoutDice = cleaned.replace(/\d*d\d+(?:[+-]\d+)?/gi, " ");
   let flat = 0;
-  for (const match of withoutDice.matchAll(/[+-]\d+/g)) {
-    flat += Number(match[0]);
+
+  if (diceTerms.length === 1) {
+    const rolled = rollDice(cleaned);
+    if (!rolled) return null;
+    parts.push(rolled);
+  } else {
+    const withoutDice = cleaned.replace(/\d*d\d+/gi, " ");
+    flat = sumFlatModifiers(withoutDice);
+    for (const term of diceTerms) {
+      const rolled = rollDice(term);
+      if (rolled) parts.push(rolled);
+    }
+    if (!parts.length) return null;
   }
 
   const diceTotal = parts.reduce((sum, part) => sum + part.total, 0);
-  const total = diceTotal + flat;
+  const total = diceTerms.length === 1 ? diceTotal : diceTotal + flat;
   const flatText =
     flat > 0 ? ` + ${flat}` : flat < 0 ? ` - ${Math.abs(flat)}` : "";
   const publicText =
-    parts.length === 1 && flat === 0
+    diceTerms.length === 1
       ? parts[0].publicText
       : `${parts.map((p) => p.publicText).join(" | ")}${flatText} → total ${total}`;
 
@@ -165,10 +185,7 @@ export function rollCompoundDice(raw: string): {
 export function rollChatDice(raw: string): DiceRollResult | null {
   const compound = rollChatDiceExpression(raw);
   if (!compound) return rollDice(raw);
-  const formula = String(raw)
-    .trim()
-    .replace(/^\/r\s+/i, "")
-    .replace(/\s+/g, "");
+  const formula = stripRollCommand(raw);
   return {
     formula,
     rolls: compound.parts.flatMap((p) => p.rolls),

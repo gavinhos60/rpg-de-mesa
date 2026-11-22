@@ -597,7 +597,7 @@ export function attachGameSocket(httpServer: HttpServer) {
 
           const userName = payload.userName?.trim() || socket.data.email;
 
-          if (/^\/r\s+/i.test(text)) {
+          if (/^\/(?:r|roll)\s+/i.test(text)) {
             const result = rollChatDice(text);
             if (!result) {
               ack?.({ ok: false, error: "Notação de dado inválida" });
