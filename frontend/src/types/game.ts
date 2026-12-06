@@ -712,6 +712,50 @@ export function withAnnotationsOnViewerScene(
   };
 }
 
+/** Remove marcações por id em todo o board (efeitos duplicados em views congeladas). */
+export function stripAnnotationIdsFromBoard(
+  board: BoardState,
+  removedIds: Set<string>
+): BoardState {
+  if (removedIds.size === 0) return board;
+  const filter = <T extends { id: string }>(items: T[] | undefined) =>
+    (items ?? []).filter((item) => !removedIds.has(item.id));
+
+  let next: BoardState = {
+    ...board,
+    drawings: filter(board.drawings),
+    rulers: filter(board.rulers),
+    effects: filter(board.effects),
+  };
+
+  if (board.playerMapView) {
+    next = {
+      ...next,
+      playerMapView: {
+        ...board.playerMapView,
+        drawings: filter(board.playerMapView.drawings),
+        rulers: filter(board.playerMapView.rulers),
+        effects: filter(board.playerMapView.effects),
+      },
+    };
+  }
+
+  if (board.playerViewsByUserId) {
+    const views: Record<string, PlayerMapView> = {};
+    for (const [key, view] of Object.entries(board.playerViewsByUserId)) {
+      views[key] = {
+        ...view,
+        drawings: filter(view.drawings),
+        rulers: filter(view.rulers),
+        effects: filter(view.effects),
+      };
+    }
+    next = { ...next, playerViewsByUserId: views };
+  }
+
+  return next;
+}
+
 /** Remove só as anotações do userId no mapa ativo e na view congelada dele. */
 export function clearOwnAnnotations(
   board: BoardState,

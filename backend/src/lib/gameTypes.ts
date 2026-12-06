@@ -523,6 +523,18 @@ function userOwnedAnnotations(
   ];
 }
 
+export function removedAnnotationIds(
+  before: Array<{ id: string }> | undefined,
+  after: Array<{ id: string }> | undefined
+): Set<string> {
+  const afterIds = new Set((after ?? []).map((item) => item.id));
+  const removed = new Set<string>();
+  for (const item of before ?? []) {
+    if (!afterIds.has(item.id)) removed.add(item.id);
+  }
+  return removed;
+}
+
 /** Remove marcações por id em todo o board (inclui views congeladas duplicadas). */
 export function stripAnnotationIdsFromBoard(
   board: BoardState,

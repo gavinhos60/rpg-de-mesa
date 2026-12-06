@@ -25,6 +25,7 @@ import {
   tokenFootprintPx,
   tokensForViewer,
   viewerIgnoresFog,
+  stripAnnotationIdsFromBoard,
   withAnnotationsOnViewerScene,
   worldSizeOf,
 } from "../../types/game";
@@ -1054,9 +1055,11 @@ export function GameBoard({
         const drawing = mapBoard.drawings.find((item) => item.id === id);
         if (!drawing || !canDeleteAnnotation(drawing.byUserId)) return;
         onChangeBoard(
-          withAnnotationsOnViewerScene(board, currentUserId, {
-            drawings: mapBoard.drawings.filter((item) => item.id !== id),
-          })
+          isMaster
+            ? stripAnnotationIdsFromBoard(board, new Set([id]))
+            : withAnnotationsOnViewerScene(board, currentUserId, {
+                drawings: mapBoard.drawings.filter((item) => item.id !== id),
+              })
         );
       } else if (kind === "effect") {
         if (localStickyEffects.some((item) => item.id === id)) {
@@ -1065,18 +1068,22 @@ export function GameBoard({
           const effect = mapBoard.effects.find((item) => item.id === id);
           if (!effect || !canDeleteAnnotation(effect.byUserId)) return;
           onChangeBoard(
-            withAnnotationsOnViewerScene(board, currentUserId, {
-              effects: mapBoard.effects.filter((item) => item.id !== id),
-            })
+            isMaster
+              ? stripAnnotationIdsFromBoard(board, new Set([id]))
+              : withAnnotationsOnViewerScene(board, currentUserId, {
+                  effects: mapBoard.effects.filter((item) => item.id !== id),
+                })
           );
         }
       } else if (kind === "ruler") {
         const ruler = mapBoard.rulers.find((item) => item.id === id);
         if (!ruler || !canDeleteAnnotation(ruler.byUserId)) return;
         onChangeBoard(
-          withAnnotationsOnViewerScene(board, currentUserId, {
-            rulers: mapBoard.rulers.filter((item) => item.id !== id),
-          })
+          isMaster
+            ? stripAnnotationIdsFromBoard(board, new Set([id]))
+            : withAnnotationsOnViewerScene(board, currentUserId, {
+                rulers: mapBoard.rulers.filter((item) => item.id !== id),
+              })
         );
       } else if (kind === "local-measure") {
         setLocalStickyMeasures((prev) =>

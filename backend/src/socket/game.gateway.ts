@@ -35,6 +35,7 @@ import {
   metersPerSquareOf,
   monsterIsOnSecretLayer,
   playerFrozenView,
+  removedAnnotationIds,
   removedOwnedAnnotationIds,
   stripAnnotationIdsFromBoard,
   publicCombatState,
@@ -270,6 +271,7 @@ export function attachGameSocket(httpServer: HttpServer) {
           const isMaster = membership.role === "MASTER";
 
           if (isMaster) {
+            const boardBeforeMaster = state.board;
             state.board = {
               ...state.board,
               ...incoming,
@@ -305,26 +307,33 @@ export function attachGameSocket(httpServer: HttpServer) {
               ? incoming.playerViewsByUserId
               : state.board.playerViewsByUserId,
         };
-            if (incoming.drawings !== undefined) {
+            const applyMasterAnnotations = (
+              field: "drawings" | "effects" | "rulers",
+              items: BoardState[typeof field]
+            ) => {
+              if (items === undefined) return;
+              const removed = removedAnnotationIds(
+                boardBeforeMaster[field],
+                items
+              );
+              if (removed.size > 0) {
+                state.board = stripAnnotationIdsFromBoard(state.board, removed);
+              }
+              state.board = { ...state.board, [field]: items };
               state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
                 state.board,
-                "drawings",
-                state.board.drawings ?? []
+                field,
+                items
               );
+            };
+            if (incoming.drawings !== undefined) {
+              applyMasterAnnotations("drawings", incoming.drawings);
             }
             if (incoming.effects !== undefined) {
-              state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
-                state.board,
-                "effects",
-                state.board.effects ?? []
-              );
+              applyMasterAnnotations("effects", incoming.effects);
             }
             if (incoming.rulers !== undefined) {
-              state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
-                state.board,
-                "rulers",
-                state.board.rulers ?? []
-              );
+              applyMasterAnnotations("rulers", incoming.rulers);
             }
           } else {
             const userId = Number(socket.data.userId);
