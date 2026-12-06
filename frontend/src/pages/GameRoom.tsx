@@ -71,6 +71,8 @@ import {
   emptyBoardState,
   normalizeBoardState,
   boardMapForViewer,
+  mergeBoardIncomingWithLocalPending,
+  masterBoardAnnotationsDiffer,
   playerIsOnFrozenScene,
   snapTokenTopLeft,
   clearOwnAnnotations,
@@ -370,6 +372,31 @@ export function GameRoom() {
     pendingBoardRef.current = null;
   }
 
+  function hasPendingBoardEmit() {
+    return (
+      boardEmitTimerRef.current != null || pendingBoardRef.current != null
+    );
+  }
+
+  function tokensStatChanged(prev: BoardState, next: BoardState): boolean {
+    const prevById = new Map(prev.tokens.map((token) => [token.id, token]));
+    for (const token of next.tokens) {
+      const before = prevById.get(token.id);
+      if (!before) continue;
+      if (
+        before.hpCurrent !== token.hpCurrent ||
+        before.hpMax !== token.hpMax ||
+        before.customValue !== token.customValue ||
+        before.borderColor !== token.borderColor ||
+        JSON.stringify(before.conditions ?? []) !==
+          JSON.stringify(token.conditions ?? [])
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   const applyState = useCallback((state: SessionRuntimeState) => {
     const normalized = normalizeBoardState(state.board ?? emptyBoardState());
     boardRef.current = normalized;
@@ -457,9 +484,15 @@ export function GameRoom() {
         setSocket(currentSocket);
 
         currentSocket.on("board:state", (nextBoard: BoardState) => {
-          cancelPendingBoardEmit();
           setBoard((previous) => {
             const normalized = normalizeBoardState(nextBoard);
+            const withPending = hasPendingBoardEmit()
+              ? mergeBoardIncomingWithLocalPending(
+                  normalized,
+                  boardRef.current,
+                  { isMaster: roleRef.current === "MASTER" }
+                )
+              : normalized;
             const wasFrozen =
               Boolean(previous.playerMapView) ||
               Object.keys(previous.playerViewsByUserId ?? {}).length > 0;
@@ -467,7 +500,7 @@ export function GameRoom() {
               Boolean(normalized.playerMapView) ||
               Object.keys(normalized.playerViewsByUserId ?? {}).length > 0;
             const masterMapChanged =
-              (previous.mapUrl || "") !== (normalized.mapUrl || "");
+              (previous.mapUrl || "") !== (withPending.mapUrl || "");
             if (!nowFrozen || masterMapChanged) {
               // Sai da inspeção do mapa congelado quando o mestre muda de cenário.
               queueMicrotask(() => setWatchPlayerScene(false));
@@ -479,10 +512,10 @@ export function GameRoom() {
             const now = performance.now();
             const merged =
               dragging.size === 0 && settling.size === 0
-                ? normalized
+                ? withPending
                 : {
-                    ...normalized,
-                    tokens: normalized.tokens.map((token) => {
+                    ...withPending,
+                    tokens: withPending.tokens.map((token) => {
                       if (dragging.has(token.id)) {
                         const local = previous.tokens.find(
                           (item) => item.id === token.id
@@ -808,17 +841,20 @@ export function GameRoom() {
     const structuralChange =
       isMaster &&
       (next.tokens.length !== prev.tokens.length ||
+        tokensStatChanged(prev, next) ||
         (next.mapUrl || "") !== (prev.mapUrl || "") ||
-        (next.effects?.length ?? 0) !== (prev.effects?.length ?? 0) ||
-        (next.drawings?.length ?? 0) !== (prev.drawings?.length ?? 0) ||
-        (next.rulers?.length ?? 0) !== (prev.rulers?.length ?? 0));
+        masterBoardAnnotationsDiffer(prev, next));
     const emitDelayMs = structuralChange ? 0 : 50;
     const runEmit = () => {
       boardEmitTimerRef.current = null;
       pendingBoardRef.current = null;
       const payload = boardRef.current;
       if (!payload || !sock) return;
-      void emitBoardUpdate(sock, sid, payload);
+      void emitBoardUpdate(sock, sid, payload).then((result) => {
+        if (!result.ok) {
+          console.warn("board:update falhou", result.error);
+        }
+      });
     };
     if (emitDelayMs === 0) {
       queueMicrotask(runEmit);

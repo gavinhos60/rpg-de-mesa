@@ -712,6 +712,108 @@ export function withAnnotationsOnViewerScene(
   };
 }
 
+function annotationIds(board: BoardState, field: "effects" | "drawings" | "rulers") {
+  return new Set((board[field] ?? []).map((item) => item.id));
+}
+
+function sceneAnnotationsDiffer(local: BoardState, remote: BoardState): boolean {
+  for (const field of ["effects", "drawings", "rulers"] as const) {
+    const a = annotationIds(local, field);
+    const b = annotationIds(remote, field);
+    if (a.size !== b.size) return true;
+    for (const id of a) {
+      if (!b.has(id)) return true;
+    }
+  }
+  return false;
+}
+
+function playerViewAnnotationsDiffer(
+  local: BoardState,
+  remote: BoardState
+): boolean {
+  const keys = new Set([
+    ...Object.keys(local.playerViewsByUserId ?? {}),
+    ...Object.keys(remote.playerViewsByUserId ?? {}),
+  ]);
+  for (const key of keys) {
+    const lv = local.playerViewsByUserId?.[key];
+    const rv = remote.playerViewsByUserId?.[key];
+    if (!lv || !rv) continue;
+    for (const field of ["effects", "drawings", "rulers"] as const) {
+      const a = new Set((lv[field] ?? []).map((item) => item.id));
+      const b = new Set((rv[field] ?? []).map((item) => item.id));
+      if (a.size !== b.size) return true;
+      for (const id of a) {
+        if (!b.has(id)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function tokenFieldsDiffer(local: BoardToken, remote: BoardToken): boolean {
+  return (
+    local.hpCurrent !== remote.hpCurrent ||
+    local.hpMax !== remote.hpMax ||
+    local.customValue !== remote.customValue ||
+    local.borderColor !== remote.borderColor ||
+    JSON.stringify(local.conditions ?? []) !==
+      JSON.stringify(remote.conditions ?? [])
+  );
+}
+
+/**
+ * Enquanto há board:update pendente, não deixa board:state remoto apagar PV ou remoção de efeitos locais.
+ */
+export function masterBoardAnnotationsDiffer(
+  local: BoardState,
+  remote: BoardState
+): boolean {
+  return (
+    sceneAnnotationsDiffer(local, remote) ||
+    playerViewAnnotationsDiffer(local, remote)
+  );
+}
+
+export function mergeBoardIncomingWithLocalPending(
+  incoming: BoardState,
+  local: BoardState,
+  options?: { isMaster?: boolean }
+): BoardState {
+  const localById = new Map(local.tokens.map((token) => [token.id, token]));
+  const tokens = incoming.tokens.map((token) => {
+    const pending = localById.get(token.id);
+    if (!pending || !tokenFieldsDiffer(pending, token)) return token;
+    return {
+      ...token,
+      hpCurrent: pending.hpCurrent,
+      hpMax: pending.hpMax,
+      customValue: pending.customValue,
+      conditions: pending.conditions,
+      borderColor: pending.borderColor,
+    };
+  });
+
+  const annotationsDirty =
+    Boolean(options?.isMaster) &&
+    masterBoardAnnotationsDiffer(local, incoming);
+
+  if (!annotationsDirty) {
+    return { ...incoming, tokens };
+  }
+
+  return {
+    ...incoming,
+    tokens,
+    effects: local.effects,
+    drawings: local.drawings,
+    rulers: local.rulers,
+    playerViewsByUserId: local.playerViewsByUserId,
+    playerMapView: local.playerMapView,
+  };
+}
+
 /** Remove marcações por id em todo o board (efeitos duplicados em views congeladas). */
 export function stripAnnotationIdsFromBoard(
   board: BoardState,
