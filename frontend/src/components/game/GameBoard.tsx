@@ -1631,7 +1631,7 @@ export function GameBoard({
   ) {
     if (Math.hypot(to.x - from.x, to.y - from.y) < 2) return;
     if (!shouldPersistRuler(forceStay)) return;
-    if (measureSettings.broadcast) {
+    if (measureSettings.broadcast || isMaster) {
       onRuler(from, to, {
         sticky: true,
         broadcast: true,
@@ -1956,12 +1956,13 @@ export function GameBoard({
         secret: placeOnSecretLayer && isMaster ? true : undefined,
         expiresAt: stay ? undefined : Date.now() + FX_INSTANT_MS,
       };
-      if (stay && !effectSettings.broadcast) {
+      // Mestre com “permanecer” sempre sincroniza na mesa (socket); só jogador pode ficar local.
+      if (stay && !effectSettings.broadcast && !isMaster) {
         setLocalStickyEffects((previous) => [...previous, effectPayload]);
       } else {
         onEffectPing?.({
           sticky: stay,
-          broadcast: effectSettings.broadcast,
+          broadcast: isMaster && stay ? true : effectSettings.broadcast,
           effect: effectPayload,
         });
       }

@@ -413,6 +413,8 @@ export interface CharacterFormData {
     };
     alignment: Alignment | "";
     abilities: Record<Ability, number>;
+    /** Valores efetivos (base + raça + ASI + item); espelho da UI para rolagens no servidor. */
+    computedAbilityScores?: Record<Ability, number>;
     skills: Record<Skill, CharacterSkillData>;
     equipment: CharacterEquipmentData;
     /** Carteira de moedas do personagem. */

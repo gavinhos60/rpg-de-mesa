@@ -40,6 +40,7 @@ import {
   publicCombatState,
   sortCombatOrder,
   syncCombatantSecrets,
+  syncMasterAnnotationsToFrozenViewsOnActiveMap,
   tokenIsOnSecretLayer,
   withPlayerViewAnnotations,
 } from "../lib/gameTypes";
@@ -236,12 +237,6 @@ export function attachGameSocket(httpServer: HttpServer) {
       membership: { role: string }
     ) {
       if (!session) return null;
-      const fromCampaign = session.campaign.characters.find(
-        (item) => item.id === characterId
-      );
-      if (fromCampaign) return fromCampaign;
-
-      // Ficha fora da campanha (ex.: personagem pessoal do mestre no mapa).
       const fromDb = await prisma.character.findUnique({
         where: { id: characterId },
         include: {
@@ -250,9 +245,13 @@ export function attachGameSocket(httpServer: HttpServer) {
       });
       if (!fromDb) return null;
 
+      const inCampaign =
+        fromDb.campaignId === session.campaignId ||
+        session.campaign.characters.some((item) => item.id === characterId);
       const isMaster = membership.role === "MASTER";
       const isOwner = fromDb.playerId === socket.data.userId;
-      if (!isMaster && !isOwner) return null;
+      if (!inCampaign && !isMaster && !isOwner) return null;
+      if (inCampaign && !isMaster && !isOwner) return null;
       return fromDb;
     }
 
@@ -306,6 +305,27 @@ export function attachGameSocket(httpServer: HttpServer) {
               ? incoming.playerViewsByUserId
               : state.board.playerViewsByUserId,
         };
+            if (incoming.drawings !== undefined) {
+              state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
+                state.board,
+                "drawings",
+                state.board.drawings ?? []
+              );
+            }
+            if (incoming.effects !== undefined) {
+              state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
+                state.board,
+                "effects",
+                state.board.effects ?? []
+              );
+            }
+            if (incoming.rulers !== undefined) {
+              state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
+                state.board,
+                "rulers",
+                state.board.rulers ?? []
+              );
+            }
           } else {
             const userId = Number(socket.data.userId);
             const incomingTokens = incoming.tokens ?? state.board.tokens;
@@ -1296,6 +1316,11 @@ export function attachGameSocket(httpServer: HttpServer) {
             ...withoutOwnLive,
             { ...nextRuler, live: undefined },
           ];
+          state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
+            state.board,
+            "rulers",
+            state.board.rulers ?? []
+          );
           schedulePersist(Number(payload.sessionId), state);
           io.to(room).emit("board:state", state.board);
           ack?.({ ok: true, ruler: nextRuler });
@@ -2054,7 +2079,11 @@ export function attachGameSocket(httpServer: HttpServer) {
               }
               state.board.playerViewsByUserId = views;
             } else {
-              state.board.effects = effects;
+              state.board = syncMasterAnnotationsToFrozenViewsOnActiveMap(
+                state.board,
+                "effects",
+                effects
+              );
             }
 
             schedulePersist(Number(payload.sessionId), state);

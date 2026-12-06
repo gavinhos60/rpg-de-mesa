@@ -10,6 +10,7 @@ import type {
 import { DND_CLASSES } from "../data/dnd/classes";
 import { getRaceDisplayName } from "../data/dnd/raceResolution";
 import { resolveCharacterWallet } from "../utils/wallet";
+import { stampComputedAbilityScores } from "../utils/computedAbilityScores";
 
 export type InventoryItemAction =
   | { kind: "catalog"; itemId: string; quantity: number }
@@ -132,14 +133,15 @@ export async function updateCharacterFromForm(
 ): Promise<SavedCharacter> {
   const summary = buildCharacterSummary(data);
   const nextAvatar = options?.avatar !== undefined ? options.avatar : data.avatar ?? null;
+  const sheet = stampComputedAbilityScores({
+    ...data,
+    wallet: data.wallet ?? resolveCharacterWallet(data),
+  });
 
   return updateCharacter(id, {
     ...summary,
     avatar: nextAvatar,
-    sheet: {
-      ...data,
-      wallet: data.wallet ?? resolveCharacterWallet(data),
-    },
+    sheet,
   });
 }
 

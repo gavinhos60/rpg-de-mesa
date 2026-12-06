@@ -220,7 +220,36 @@ function applyAsiFeatAbilityBonuses(
   }
 }
 
+function readComputedAbilityScores(
+  data: SheetLike
+): Record<Ability, number> | null {
+  const raw = (
+    data as SheetLike & {
+      computedAbilityScores?: Partial<Record<Ability, number>>;
+    }
+  ).computedAbilityScores;
+  if (!raw || typeof raw !== "object") return null;
+  const abilities: Ability[] = [
+    "strength",
+    "dexterity",
+    "constitution",
+    "intelligence",
+    "wisdom",
+    "charisma",
+  ];
+  const scores = {} as Record<Ability, number>;
+  for (const ability of abilities) {
+    const value = raw[ability];
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+    scores[ability] = value;
+  }
+  return scores;
+}
+
 function finalAbilityScores(data: SheetLike): Record<Ability, number> {
+  const cached = readComputedAbilityScores(data);
+  if (cached) return cached;
+
   const scores: Record<Ability, number> = {
     strength: data.abilities?.strength ?? 10,
     dexterity: data.abilities?.dexterity ?? 10,

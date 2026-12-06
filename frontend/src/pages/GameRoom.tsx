@@ -70,9 +70,11 @@ import type {
 import {
   emptyBoardState,
   normalizeBoardState,
+  boardMapForViewer,
   playerIsOnFrozenScene,
   snapTokenTopLeft,
   clearOwnAnnotations,
+  withAnnotationsOnViewerScene,
 } from "../types/game";
 import type {
   Ability,
@@ -357,9 +359,22 @@ export function GameRoom() {
   /** Debounce de board:update — evita eco atrasado apagar PV digitado. */
   const boardEmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingBoardRef = useRef<BoardState | null>(null);
+  /** Último mapa conhecido — o timer emite isso, não um snapshot antigo que apaga efeitos/tokens. */
+  const boardRef = useRef<BoardState>(emptyBoardState());
+
+  function cancelPendingBoardEmit() {
+    if (boardEmitTimerRef.current) {
+      clearTimeout(boardEmitTimerRef.current);
+      boardEmitTimerRef.current = null;
+    }
+    pendingBoardRef.current = null;
+  }
 
   const applyState = useCallback((state: SessionRuntimeState) => {
-    setBoard(normalizeBoardState(state.board ?? emptyBoardState()));
+    const normalized = normalizeBoardState(state.board ?? emptyBoardState());
+    boardRef.current = normalized;
+    cancelPendingBoardEmit();
+    setBoard(normalized);
     setChat(
       (state.chat ?? []).filter(
         (message) => !message.secret || roleRef.current === "MASTER"
@@ -442,6 +457,7 @@ export function GameRoom() {
         setSocket(currentSocket);
 
         currentSocket.on("board:state", (nextBoard: BoardState) => {
+          cancelPendingBoardEmit();
           setBoard((previous) => {
             const normalized = normalizeBoardState(nextBoard);
             const wasFrozen =
@@ -461,21 +477,29 @@ export function GameRoom() {
             const dragging = draggingTokenIdsRef.current;
             const settling = settlingTokensRef.current;
             const now = performance.now();
-            if (dragging.size === 0 && settling.size === 0) return normalized;
-            return {
-              ...normalized,
-              tokens: normalized.tokens.map((token) => {
-                if (dragging.has(token.id)) {
-                  const local = previous.tokens.find((item) => item.id === token.id);
-                  return local ? { ...token, x: local.x, y: local.y } : token;
-                }
-                const settled = settling.get(token.id);
-                if (settled && settled.until > now) {
-                  return { ...token, x: settled.x, y: settled.y };
-                }
-                return token;
-              }),
-            };
+            const merged =
+              dragging.size === 0 && settling.size === 0
+                ? normalized
+                : {
+                    ...normalized,
+                    tokens: normalized.tokens.map((token) => {
+                      if (dragging.has(token.id)) {
+                        const local = previous.tokens.find(
+                          (item) => item.id === token.id
+                        );
+                        return local
+                          ? { ...token, x: local.x, y: local.y }
+                          : token;
+                      }
+                      const settled = settling.get(token.id);
+                      if (settled && settled.until > now) {
+                        return { ...token, x: settled.x, y: settled.y };
+                      }
+                      return token;
+                    }),
+                  };
+            boardRef.current = merged;
+            return merged;
           });
         });
 
@@ -499,14 +523,18 @@ export function GameRoom() {
                 return;
               }
             }
-            setBoard((previous) => ({
-              ...previous,
-              tokens: previous.tokens.map((token) =>
-                token.id === payload.tokenId
-                  ? { ...token, x: payload.x, y: payload.y }
-                  : token
-              ),
-            }));
+            setBoard((previous) => {
+              const next = {
+                ...previous,
+                tokens: previous.tokens.map((token) =>
+                  token.id === payload.tokenId
+                    ? { ...token, x: payload.x, y: payload.y }
+                    : token
+                ),
+              };
+              boardRef.current = next;
+              return next;
+            });
           }
         );
 
@@ -754,6 +782,8 @@ export function GameRoom() {
   }, [applyState, campaignId, user?.id]);
 
   async function handleBoardChange(next: BoardState) {
+    const prev = boardRef.current;
+    boardRef.current = next;
     setBoard((previous) => {
       const nextFrozen =
         Boolean(next.playerMapView) ||
@@ -775,21 +805,38 @@ export function GameRoom() {
     if (boardEmitTimerRef.current) clearTimeout(boardEmitTimerRef.current);
     const sid = sessionId;
     const sock = socket;
-    boardEmitTimerRef.current = setTimeout(() => {
+    const structuralChange =
+      isMaster &&
+      (next.tokens.length !== prev.tokens.length ||
+        (next.mapUrl || "") !== (prev.mapUrl || "") ||
+        (next.effects?.length ?? 0) !== (prev.effects?.length ?? 0) ||
+        (next.drawings?.length ?? 0) !== (prev.drawings?.length ?? 0) ||
+        (next.rulers?.length ?? 0) !== (prev.rulers?.length ?? 0));
+    const emitDelayMs = structuralChange ? 0 : 50;
+    const runEmit = () => {
       boardEmitTimerRef.current = null;
-      const payload = pendingBoardRef.current;
       pendingBoardRef.current = null;
+      const payload = boardRef.current;
       if (!payload || !sock) return;
       void emitBoardUpdate(sock, sid, payload);
-    }, 50);
+    };
+    if (emitDelayMs === 0) {
+      queueMicrotask(runEmit);
+    } else {
+      boardEmitTimerRef.current = setTimeout(runEmit, emitDelayMs);
+    }
   }
 
   async function handleRemoveTokens(tokenIds: string[]) {
     if (tokenIds.length === 0) return;
-    setBoard((previous) => ({
-      ...previous,
-      tokens: previous.tokens.filter((token) => !tokenIds.includes(token.id)),
-    }));
+    setBoard((previous) => {
+      const next = {
+        ...previous,
+        tokens: previous.tokens.filter((token) => !tokenIds.includes(token.id)),
+      };
+      boardRef.current = next;
+      return next;
+    });
     if (!socket || !sessionId) return;
     await emitTokenRemove(socket, sessionId, tokenIds);
   }
@@ -934,6 +981,23 @@ export function GameRoom() {
       );
       setOpenCharacter(lite);
       setSheetReadOnly(readOnly);
+
+      const hadComputed =
+        full.sheet &&
+        typeof full.sheet === "object" &&
+        (full.sheet as CharacterFormData).computedAbilityScores;
+      const canPersist =
+        normalizedSheet &&
+        !readOnly &&
+        user &&
+        full.playerId === user.id &&
+        !hadComputed;
+      if (canPersist) {
+        void updateCharacterFromForm(characterId, normalizedSheet).then(
+          (saved) => syncCharacterProgress(saved),
+          (err) => console.warn("Sincronizar atributos da ficha:", err)
+        );
+      }
     });
   }
 
@@ -1547,6 +1611,30 @@ export function GameRoom() {
     // Instantânea: servidor não ecoa para o remetente — mostra o efeito do ack.
     if (!payload.sticky && result.effect) {
       pushTransient(result.effect);
+    }
+    // Permanente: `board:state` chega para todos; reforça estado local até o eco.
+    if (payload.sticky && result.effect) {
+      const effect: BoardEffect = {
+        ...result.effect,
+        byUserId: user.id,
+        byUserName: user.name,
+        expiresAt: undefined,
+      };
+      if (!effect.id) return;
+      setBoard((previous) => {
+        const scene = boardMapForViewer(previous, isMaster, {
+          currentUserId: user.id,
+        });
+        if (scene.effects.some((item) => item.id === effect.id)) {
+          boardRef.current = previous;
+          return previous;
+        }
+        const next = withAnnotationsOnViewerScene(previous, user.id, {
+          effects: [...scene.effects, effect],
+        });
+        boardRef.current = next;
+        return next;
+      });
     }
   }
 

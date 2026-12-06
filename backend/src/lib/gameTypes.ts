@@ -610,6 +610,37 @@ export function playerFrozenView(
   return null;
 }
 
+type SceneAnnotationField = "drawings" | "effects" | "rulers";
+
+/** Jogadores congelados no mesmo mapa do mestre leem anotações da view, não de `board.effects`. */
+export function syncMasterAnnotationsToFrozenViewsOnActiveMap(
+  board: BoardState,
+  field: SceneAnnotationField,
+  items: NonNullable<BoardState[SceneAnnotationField]>
+): BoardState {
+  const activeUrl = board.mapUrl ?? "";
+  let next: BoardState = { ...board, [field]: items };
+
+  const views = board.playerViewsByUserId;
+  if (views && Object.keys(views).length > 0) {
+    const nextViews: Record<string, PlayerMapView> = { ...views };
+    for (const [key, view] of Object.entries(nextViews)) {
+      if ((view.mapUrl || "") !== activeUrl) continue;
+      nextViews[key] = { ...view, [field]: items };
+    }
+    next = { ...next, playerViewsByUserId: nextViews };
+  } else if (
+    board.playerMapView &&
+    (board.playerMapView.mapUrl || "") === activeUrl
+  ) {
+    next = {
+      ...next,
+      playerMapView: { ...board.playerMapView, [field]: items },
+    };
+  }
+  return next;
+}
+
 export function withPlayerViewAnnotations(
   board: BoardState,
   userId: number,

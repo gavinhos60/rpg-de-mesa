@@ -8,6 +8,7 @@ import {
   emptyResourcesState,
   normalizeResourcesState,
 } from "./characterResources";
+import { stampComputedAbilityScores } from "./computedAbilityScores";
 
 const DEFAULT_ABILITIES: Record<Ability, number> = {
   strength: 10,
@@ -97,7 +98,7 @@ export function normalizeCharacterFormData(
       : {}),
   };
 
-  return {
+  const normalized: CharacterFormData = {
     ...raw,
     name: typeof raw.name === "string" ? raw.name : "",
     classes,
@@ -136,4 +137,5 @@ export function normalizeCharacterFormData(
       ? normalizeResourcesState(raw.resources)
       : emptyResourcesState(),
   };
+  return stampComputedAbilityScores(normalized);
 }
