@@ -55,7 +55,6 @@ export function CharacterAbilities({
     const resolvedRaceIncrease = getResolvedAbilityScoreIncrease(data);
     const resolvedRaceChoices = getResolvedAbilityScoreChoices(data);
 
-    const raceChoices = data.raceChoices ?? {};
     const talentChoices = data.talentChoices ?? {};
 
     function getRaceBonus(ability: Ability): number {

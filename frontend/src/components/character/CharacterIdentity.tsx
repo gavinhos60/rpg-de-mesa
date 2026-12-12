@@ -85,8 +85,6 @@ export function CharacterIdentity({
         (background) => background.id === data.backgroundId
     );
 
-    const raceChoices = data.raceChoices ?? {};
-
     function updateField<K extends keyof CharacterFormData>(
         field: K,
         value: CharacterFormData[K]
