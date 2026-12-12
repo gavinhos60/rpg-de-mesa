@@ -9,6 +9,7 @@ import {
   getSelectedEldritchInvocations,
   getWarlockCantrips,
   canTakeEldritchInvocation,
+  hasImprovedPactWeapon,
   PACT_BOONS,
   WARLOCK_INVOCATIONS_KEY,
   WARLOCK_PACT_BOON_KEY,
@@ -173,6 +174,7 @@ export function CharacterWarlockChoices({
   const bookRituals = getBookOfSecretsRituals(data.featureChoices);
   const bladeWeapon = getPactBladeWeaponId(data.featureChoices);
   const hexWeapon = getHexWarriorWeaponId(data.featureChoices);
+  const improvedPactWeapon = hasImprovedPactWeapon(data.featureChoices);
   const lifedrinkerDamage = getLifedrinkerDamageType(data.featureChoices);
   const warlockCantripIds = new Set(getWarlockCantrips(data));
 
@@ -269,7 +271,11 @@ export function CharacterWarlockChoices({
       {pactBoon === "pact-of-the-blade" && warlockLevel >= 3 && (
         <ChoiceSection
           title="Arma de Pacto"
-          subtitle="Arma corpo a corpo vinculada que usa Carisma para ataques e dano."
+          subtitle={
+            improvedPactWeapon
+              ? "Arma vinculada com +1, foco arcano e pode ser empunhada em uma mão mesmo se for de duas mãos."
+              : "Arma corpo a corpo vinculada que usa Carisma para ataques e dano."
+          }
           complete={Boolean(bladeWeapon)}
         >
           {readOnly ? (

@@ -7,6 +7,7 @@ import {
   getPactBoon,
   getSelectedEldritchInvocations,
   getWarlockCantrips,
+  hasImprovedPactWeapon,
 } from "./eldritchInvocations";
 import { DND_SPELLS, getSpell } from "./spells";
 
@@ -297,7 +298,12 @@ export function getWarlockPactSummary(data: CharacterFormData): string[] {
 
   const bladeWeapon = getPactBladeWeaponId(data.featureChoices);
   if (bladeWeapon) {
-    lines.push(`Arma de pacto: ${getEquipmentItem(bladeWeapon)?.name ?? bladeWeapon}`);
+    const weaponName = getEquipmentItem(bladeWeapon)?.name ?? bladeWeapon;
+    lines.push(
+      hasImprovedPactWeapon(data.featureChoices)
+        ? `Arma de pacto aprimorada (+1): ${weaponName}`
+        : `Arma de pacto: ${weaponName}`
+    );
   }
 
   const hexWeapon = getHexWarriorWeaponId(data.featureChoices);

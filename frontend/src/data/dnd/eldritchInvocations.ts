@@ -54,7 +54,7 @@ export const PACT_BOONS: PactBoon[] = [
   },
 ];
 
-/** Invocações Místicas do PHB (2014). */
+/** Invocações Místicas (PHB + opções usuais de XGE). */
 export const ELDRITCH_INVOCATIONS: EldritchInvocation[] = [
   {
     id: "agonizing-blast",
@@ -150,6 +150,14 @@ export const ELDRITCH_INVOCATIONS: EldritchInvocation[] = [
     minLevel: 2,
     description:
       "Com uma ação, toque uma criatura amigável e perceba pelos sentidos dela até o fim do seu próximo turno.",
+  },
+  {
+    id: "improved-pact-weapon",
+    name: "Arma de Pacto Aprimorada",
+    minLevel: 5,
+    requiresPactBoon: "pact-of-the-blade",
+    description:
+      "Sua arma de pacto ganha +1 em ataques e dano, serve como foco arcano e pode ser empunhada como se fosse de uma mão mesmo sendo de duas mãos ou versátil.",
   },
   {
     id: "lifedrinker",
@@ -268,6 +276,12 @@ export function getSelectedEldritchInvocations(
   featureChoices: Record<string, string[]> | undefined
 ): string[] {
   return (featureChoices?.[WARLOCK_INVOCATIONS_KEY] ?? []).filter(Boolean);
+}
+
+export function hasImprovedPactWeapon(
+  featureChoices: Record<string, string[]> | undefined
+): boolean {
+  return getSelectedEldritchInvocations(featureChoices).includes("improved-pact-weapon");
 }
 
 export function getPactBoon(

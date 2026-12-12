@@ -3100,6 +3100,16 @@ const WARLOCK_ABILITIES: ClassAbility[] = [
   },
   // Hexblade
   {
+    id: "warlock-hexblade-hexblades-curse",
+    name: "Maldição Hexagonal",
+    level: 1,
+    description:
+      "Com uma ação bônus, amaldiçoe uma criatura visível a até 9 m por 1 minuto. Você soma seu bônus de proficiência ao dano contra ela e acerta crítico com ataques em 19–20. Termina cedo se você cair inconsciente, morrer, dispensar a maldição ou amaldiçoar outra criatura. Recarrega em descanso curto ou longo.",
+    subclassId: "hexblade",
+    category: "subclass",
+    source: "XGE",
+  },
+  {
     id: "warlock-hexblade-hex-warrior",
     name: "Guerreiro Hexagonal",
     level: 1,
