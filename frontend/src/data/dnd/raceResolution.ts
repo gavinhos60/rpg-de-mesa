@@ -3,6 +3,7 @@ import type {
     CharacterFormData,
     CharacterRace,
     CharacterSubrace,
+    RaceAbilityScoreChoices,
     RaceTrait,
     Skill,
 } from "../../types/character";
@@ -44,14 +45,90 @@ function mergeAbilityIncreases(
     return merged;
 }
 
+export function raceAbilityChoicesAreFlex(
+    choices: RaceAbilityScoreChoices | undefined
+): boolean {
+    return choices?.flex === "two-plus-one-or-three";
+}
+
+export function getRaceAbilityChoicePattern(
+    data: Pick<CharacterFormData, "raceChoices">
+): "two-plus-one" | "three-plus-one" | undefined {
+    const raw = data.raceChoices?.abilityScoreIncreasePattern?.[0];
+    if (raw === "two-plus-one" || raw === "three-plus-one") {
+        return raw;
+    }
+    return undefined;
+}
+
+/** Quantidade de atributos que o jogador deve escolher (padrão raciais flexíveis). */
+export function getResolvedAbilityChoicePickCount(
+    choices: RaceAbilityScoreChoices | undefined,
+    pattern: "two-plus-one" | "three-plus-one" | undefined
+): number {
+    if (!choices) return 0;
+    if (raceAbilityChoicesAreFlex(choices)) {
+        if (pattern === "three-plus-one") return 3;
+        if (pattern === "two-plus-one") return 2;
+        return 0;
+    }
+    return choices.count;
+}
+
+/** Bônus de um atributo vindos das escolhas raciais (uniforme ou flexível). */
+export function getRaceAbilityChoiceBonusForAbility(
+    ability: Ability,
+    data: Pick<CharacterFormData, "raceId" | "subraceId" | "raceChoices">
+): number {
+    const abilityScoreChoices = getResolvedAbilityScoreChoices(data);
+    if (!abilityScoreChoices) return 0;
+
+    const picked = data.raceChoices?.abilityScoreIncrease ?? [];
+
+    if (raceAbilityChoicesAreFlex(abilityScoreChoices)) {
+        const pattern = getRaceAbilityChoicePattern(data);
+        if (pattern === "two-plus-one") {
+            if (picked[0] === ability) return 2;
+            if (picked[1] === ability) return 1;
+            return 0;
+        }
+        if (pattern === "three-plus-one") {
+            return picked.slice(0, 3).includes(ability) ? 1 : 0;
+        }
+        return 0;
+    }
+
+    if (
+        picked.includes(ability) &&
+        abilityScoreChoices.abilities.includes(ability)
+    ) {
+        return abilityScoreChoices.amount;
+    }
+    return 0;
+}
+
+export function applyRaceAbilityChoiceBonuses(
+    bonuses: Record<Ability, number>,
+    data: Pick<CharacterFormData, "raceId" | "subraceId" | "raceChoices">
+): void {
+    const abilityScoreChoices = getResolvedAbilityScoreChoices(data);
+    if (!abilityScoreChoices) return;
+
+    for (const ability of Object.keys(bonuses) as Ability[]) {
+        bonuses[ability] += getRaceAbilityChoiceBonusForAbility(ability, data);
+    }
+}
+
 /** Bônus raciais fixos (raça base + subraça). */
 export function getResolvedAbilityScoreIncrease(
     data: Pick<CharacterFormData, "raceId" | "subraceId">
 ): Partial<Record<Ability, number>> {
     const race = getRaceById(data.raceId);
     const subrace = getSubrace(race, data.subraceId);
+    const subraceChoices = subrace?.abilityScoreChoices;
+    const skipRaceFixed = raceAbilityChoicesAreFlex(subraceChoices);
     return mergeAbilityIncreases(
-        race?.abilityScoreIncrease,
+        skipRaceFixed ? undefined : race?.abilityScoreIncrease,
         subrace?.abilityScoreIncrease
     );
 }

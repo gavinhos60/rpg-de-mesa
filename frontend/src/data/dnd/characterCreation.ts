@@ -7,7 +7,14 @@ import { getAsiMilestones } from "./classFeatures";
 import { DND_CLASSES } from "./classes";
 import { DND_RACES } from "./races";
 import { getFinalAbilities } from "./characterStats";
-import { getResolvedAbilityScoreChoices, getResolvedSkillChoices, getResolvedSkillProficiencies } from "./raceResolution";
+import {
+    getRaceAbilityChoicePattern,
+    getResolvedAbilityChoicePickCount,
+    getResolvedAbilityScoreChoices,
+    getResolvedSkillChoices,
+    getResolvedSkillProficiencies,
+    raceAbilityChoicesAreFlex,
+} from "./raceResolution";
 import { getSpell } from "./spells";
 import {
     emptyClassSelection,
@@ -123,10 +130,23 @@ function identityIssues(data: CharacterFormData): string[] {
     if (!filled(data.backgroundId)) issues.push("Selecione um antecedente.");
     if (!filled(data.alignment)) issues.push("Selecione um alinhamento.");
 
-    if (getResolvedAbilityScoreChoices(data)) {
+    const abilityScoreChoices = getResolvedAbilityScoreChoices(data);
+    if (abilityScoreChoices) {
         const choices = data.raceChoices.abilityScoreIncrease ?? [];
-        const abilityScoreChoices = getResolvedAbilityScoreChoices(data)!;
-        if (!filledUnique(choices, abilityScoreChoices.count)) {
+        if (raceAbilityChoicesAreFlex(abilityScoreChoices)) {
+            const pattern = getRaceAbilityChoicePattern(data);
+            if (!pattern) {
+                issues.push("Selecione o padrão de aumento de atributo da raça.");
+            } else {
+                const pickCount = getResolvedAbilityChoicePickCount(
+                    abilityScoreChoices,
+                    pattern
+                );
+                if (!filledUnique(choices, pickCount)) {
+                    issues.push("Complete as escolhas raciais de atributo.");
+                }
+            }
+        } else if (!filledUnique(choices, abilityScoreChoices.count)) {
             issues.push("Complete as escolhas raciais de atributo.");
         }
     }

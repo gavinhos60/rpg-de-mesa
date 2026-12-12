@@ -709,10 +709,21 @@ export function generateRandomCharacter(
         subrace?.abilityScoreChoices ?? race.abilityScoreChoices;
     const raceChoices: Record<string, string[]> = {};
     if (abilityScoreChoices) {
-        raceChoices.abilityScoreIncrease = pickRandomMany(
-            abilityScoreChoices.abilities,
-            abilityScoreChoices.count
-        );
+        if (abilityScoreChoices.flex === "two-plus-one-or-three") {
+            const pattern =
+                Math.random() < 0.5 ? "two-plus-one" : "three-plus-one";
+            raceChoices.abilityScoreIncreasePattern = [pattern];
+            const pickCount = pattern === "three-plus-one" ? 3 : 2;
+            raceChoices.abilityScoreIncrease = pickRandomMany(
+                abilityScoreChoices.abilities,
+                pickCount
+            );
+        } else {
+            raceChoices.abilityScoreIncrease = pickRandomMany(
+                abilityScoreChoices.abilities,
+                abilityScoreChoices.count
+            );
+        }
     }
 
     let data: CharacterFormData = {

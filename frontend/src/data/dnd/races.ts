@@ -163,22 +163,45 @@ export const DND_RACES: CharacterRace[] = [
         skillProficiencies: ["perception"],
         traits: [
             {
+                id: "elf-creature-type",
+                name: "Tipo de Criatura",
+                description:
+                    "Você é um Humanoide. Você também é considerado um elfo para quaisquer pré-requisitos ou efeitos que exijam que você seja um elfo.",
+            },
+            {
+                id: "elf-size",
+                name: "Tamanho",
+                description: "Você veste tamanho Médio.",
+            },
+            {
                 id: "darkvision",
                 name: "Visão no Escuro",
                 description:
-                    "Você consegue enxergar no escuro dentro de determinados limites.",
-            },
-            {
-                id: "keen-senses",
-                name: "Sentidos Aguçados",
-                description:
-                    "Você tem proficiência na perícia Percepção.",
+                    "Você enxerga na penumbra a até 18 metros como se fosse luz plena, e na escuridão como se fosse penumbra. Na escuridão, você distingue as cores apenas como tons de cinza.",
             },
             {
                 id: "fey-ancestry",
                 name: "Ancestralidade Feérica",
                 description:
-                    "Você possui vantagens contra determinados efeitos mágicos.",
+                    "Você tem vantagem em testes de resistência para evitar ou encerrar o efeito de encantamento em si mesmo.",
+            },
+            {
+                id: "keen-senses",
+                name: "Sentidos Aguçados",
+                description:
+                    "Você possui proficiência na perícia Percepção.",
+            },
+            {
+                id: "elf-trance",
+                name: "Transe",
+                description:
+                    "Você não precisa dormir, e a magia não pode te fazer dormir. Você pode completar um longo descanso em 4 horas se passar essas horas em um estado de meditação semelhante ao transe, durante o qual você mantém a consciência. Ao terminar este transe, você pode adquirir duas proficiências que não possui, cada uma com uma arma ou ferramenta à sua escolha, selecionada no Livro do Jogador. Você adquire essas proficiências misticamente, extraindo-as da memória élfica compartilhada, e as mantém até terminar seu próximo descanso longo.",
+            },
+            {
+                id: "elf-languages",
+                name: "Idiomas",
+                description:
+                    "Seu personagem pode falar, ler e escrever Comum e mais um idioma que você e seu Mestre considerem apropriado para o personagem. O Livro do Jogador oferece uma lista de idiomas para escolher.",
             },
         ],
         subraces: [
@@ -210,6 +233,45 @@ export const DND_RACES: CharacterRace[] = [
                         name: "Máscara da Natureza",
                         description:
                             "Você pode tentar se esconder mesmo quando estiver apenas levemente obscurecido por folhagem, chuva forte, neve caindo, névoa ou outros fenômenos naturais.",
+                    },
+                ],
+            },
+            {
+                id: "shadar-kai",
+                name: "Shadar-Kai",
+                description:
+                    "Elfos sombrios do Shadowfell, marcados pela Rainha Corvo e habituados à penumbra entre mundos.",
+                abilityScoreChoices: {
+                    amount: 1,
+                    count: 3,
+                    abilities: [
+                        "strength",
+                        "dexterity",
+                        "constitution",
+                        "intelligence",
+                        "wisdom",
+                        "charisma",
+                    ],
+                    flex: "two-plus-one-or-three",
+                },
+                traits: [
+                    {
+                        id: "shadar-kai-asi",
+                        name: "Aumento de Atributos",
+                        description:
+                            "Ao determinar os atributos do seu personagem, aumente um atributo em 2 e outro em 1, ou aumente três atributos diferentes em 1. Você não pode aumentar nenhum dos seus atributos acima de 20.",
+                    },
+                    {
+                        id: "blessing-of-the-raven-queen",
+                        name: "Bênção da Rainha Corvo",
+                        description:
+                            "Como uma ação bônus, você pode se teletransportar magicamente até 9 metros para um espaço desocupado que você possa ver. Você pode usar esta característica um número de vezes igual ao seu bônus de proficiência e recupera todos os usos gastos ao terminar um descanso longo. A partir do 3º nível, você também ganha resistência a todos os danos ao se teletransportar usando esta característica. A resistência dura até o início do seu próximo turno. Durante esse tempo, você terá uma aparência fantasmagórica e translúcida.",
+                    },
+                    {
+                        id: "shadar-kai-necrotic-resistance",
+                        name: "Resistência Necrótica",
+                        description:
+                            "Você possui resistência a dano necrótico.",
                     },
                 ],
             },

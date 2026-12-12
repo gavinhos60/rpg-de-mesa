@@ -8,7 +8,7 @@ import type {
 import { DND_TALENTS } from "./talents";
 import { getAsiMilestones } from "./classFeatures";
 import {
-    getResolvedAbilityScoreChoices,
+    applyRaceAbilityChoiceBonuses,
     getResolvedAbilityScoreIncrease,
 } from "./raceResolution";
 
@@ -40,18 +40,7 @@ export function getAbilityBonuses(
         }
     }
 
-    const abilityChoices =
-        data.raceChoices?.abilityScoreIncrease ?? [];
-
-    const abilityScoreChoices = getResolvedAbilityScoreChoices(data);
-
-    if (abilityScoreChoices && abilityChoices.length > 0) {
-        for (const ability of abilityChoices) {
-            if (abilityScoreChoices.abilities.includes(ability as Ability)) {
-                bonuses[ability as Ability] += abilityScoreChoices.amount;
-            }
-        }
-    }
+    applyRaceAbilityChoiceBonuses(bonuses, data);
 
     addFeatBonus(
         bonuses,

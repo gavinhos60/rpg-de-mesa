@@ -9,9 +9,11 @@ import { DND_TALENTS } from "../../data/dnd/talents";
 import { DND_RACES } from "../../data/dnd/races";
 import {
     getRaceDisplayName,
+    getRaceAbilityChoiceBonusForAbility,
     getResolvedAbilityScoreChoices,
     getResolvedAbilityScoreIncrease,
 } from "../../data/dnd/raceResolution";
+import { RaceAbilityScoreChoices } from "./RaceAbilityScoreChoices";
 import {
     getAbilityBonuses,
     getFinalAbilities,
@@ -61,18 +63,7 @@ export function CharacterAbilities({
     }
 
     function getRaceChoiceBonus(ability: Ability): number {
-        const choices =
-            raceChoices["abilityScoreIncrease"] ?? [];
-
-        if (!resolvedRaceChoices) {
-            return 0;
-        }
-
-        if (!choices.includes(ability)) {
-            return 0;
-        }
-
-        return resolvedRaceChoices.amount;
+        return getRaceAbilityChoiceBonusForAbility(ability, data);
     }
 
     function getTalentAbilityChoices(): Ability[] {
@@ -131,35 +122,6 @@ export function CharacterAbilities({
         });
     }
 
-    function updateRaceAbilityChoice(
-        index: number,
-        ability: Ability
-    ) {
-        const currentChoices = [
-            ...(raceChoices["abilityScoreIncrease"] ?? []),
-        ];
-
-        currentChoices[index] = ability;
-
-        const uniqueChoices = currentChoices.filter(
-            (value, currentIndex, array) =>
-                value &&
-                array.indexOf(value) === currentIndex
-        );
-
-        while (uniqueChoices.length < currentChoices.length) {
-            uniqueChoices.push("");
-        }
-
-        onChange({
-            ...data,
-            raceChoices: {
-                ...raceChoices,
-                abilityScoreIncrease: currentChoices,
-            },
-        });
-    }
-
     function getTotalAbilityValue(ability: Ability): number {
         return getFinalAbilities(data)[ability];
     }
@@ -201,8 +163,6 @@ export function CharacterAbilities({
     }, [data, onChange]);
 
     const hasRaceAbilityChoices = !!resolvedRaceChoices;
-    const raceChoiceCount = resolvedRaceChoices?.count ?? 0;
-    const selectedRaceAbilities = raceChoices["abilityScoreIncrease"] ?? [];
     const talentAbilityChoices = getTalentAbilityChoices();
     const selectedTalentAbility = getTalentSelectedAbility();
 
@@ -264,77 +224,17 @@ export function CharacterAbilities({
                         </h3>
 
                         <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                            Escolha{" "}
-                            <span className="text-[var(--color-crimson)]" style={cinzel}>
-                                {raceChoiceCount}
-                            </span>{" "}
-                            atributos diferentes para receber o bônus racial.
+                            Defina os bônus variáveis da sua raça.
                         </p>
                     </div>
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                        {Array.from({ length: raceChoiceCount }).map((_, index) => {
-                            const currentValue = selectedRaceAbilities[index] ?? "";
-
-                            return (
-                                <div key={index}>
-                                    <label className="mb-2 block text-sm text-[var(--color-ink-muted)]" style={cinzel}>
-                                        Escolha {index + 1}
-                                    </label>
-
-                                    <select
-                                        value={currentValue}
-                                        onChange={(event) =>
-                                            updateRaceAbilityChoice(
-                                                index,
-                                                event.target.value as Ability
-                                            )
-                                        }
-                                        className="w-full border px-4 py-3 text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-crimson)]"
-                                        style={nested}
-                                    >
-                                        <option value="">Selecione um atributo</option>
-
-                                        {resolvedRaceChoices?.abilities.map(
-                                            (ability) => {
-                                                const alreadySelected =
-                                                    selectedRaceAbilities.some(
-                                                        (selected, selectedIndex) =>
-                                                            selected === ability &&
-                                                            selectedIndex !== index
-                                                    );
-
-                                                const abilityData = ABILITIES.find(
-                                                    (item) => item.id === ability
-                                                );
-
-                                                if (!abilityData) {
-                                                    return null;
-                                                }
-
-                                                return (
-                                                    <option
-                                                        key={ability}
-                                                        value={ability}
-                                                        disabled={alreadySelected}
-                                                    >
-                                                        {abilityData.name} (+
-                                                        {resolvedRaceChoices?.amount})
-                                                    </option>
-                                                );
-                                            }
-                                        )}
-                                    </select>
-                                </div>
-                            );
-                        })}
-                    </div>
-
-                    <div className="mt-4 border p-3 text-sm text-[var(--color-ink-muted)]" style={nested}>
-                        <span className="text-[var(--color-ink)]" style={cinzel}>Exemplo:</span>{" "}
-                        um Meio-Elfo recebe +2 em Carisma e pode escolher dois
-                        atributos diferentes para receber +1 em cada.
-                    </div>
+                    {resolvedRaceChoices && (
+                        <RaceAbilityScoreChoices
+                            data={data}
+                            resolvedAbilityChoices={resolvedRaceChoices}
+                            onChange={onChange}
+                        />
+                    )}
                 </div>
             )}
 

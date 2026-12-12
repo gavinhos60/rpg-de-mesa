@@ -86,6 +86,7 @@ type SheetLike = {
   subraceId?: string;
   raceChoices?: {
     abilityScoreIncrease?: string[];
+    abilityScoreIncreasePattern?: string[];
   };
   talentId?: string;
   talentChoices?: Record<string, string | string[]>;
@@ -259,8 +260,12 @@ function finalAbilityScores(data: SheetLike): Record<Ability, number> {
     charisma: data.abilities?.charisma ?? 10,
   };
 
-  const raceBonus = RACE_ASI[data.raceId ?? ""] ?? {};
-  const subraceBonus = SUBRACE_ASI[data.subraceId ?? ""] ?? {};
+  const subraceId = data.subraceId ?? "";
+  const usesFlexAsi = subraceId === "shadar-kai";
+  const raceBonus = usesFlexAsi
+    ? {}
+  : (RACE_ASI[data.raceId ?? ""] ?? {});
+  const subraceBonus = SUBRACE_ASI[subraceId] ?? {};
 
   for (const ability of Object.keys(scores) as Ability[]) {
     scores[ability] += raceBonus[ability] ?? 0;
@@ -268,9 +273,27 @@ function finalAbilityScores(data: SheetLike): Record<Ability, number> {
   }
 
   const choices = data.raceChoices?.abilityScoreIncrease ?? [];
-  for (const ability of choices) {
-    if (isAbility(ability)) {
-      scores[ability] = capScore(scores[ability] + 1);
+  const pattern = data.raceChoices?.abilityScoreIncreasePattern?.[0];
+  if (usesFlexAsi && pattern === "two-plus-one") {
+    const first = choices[0];
+    const second = choices[1];
+    if (isAbility(first)) {
+      scores[first] = capScore(scores[first] + 2);
+    }
+    if (isAbility(second)) {
+      scores[second] = capScore(scores[second] + 1);
+    }
+  } else if (usesFlexAsi && pattern === "three-plus-one") {
+    for (const ability of choices.slice(0, 3)) {
+      if (isAbility(ability)) {
+        scores[ability] = capScore(scores[ability] + 1);
+      }
+    }
+  } else {
+    for (const ability of choices) {
+      if (isAbility(ability)) {
+        scores[ability] = capScore(scores[ability] + 1);
+      }
     }
   }
 

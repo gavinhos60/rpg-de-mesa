@@ -12,8 +12,8 @@ import {
 import { getResolvedSkillProficiencies } from "../data/dnd/raceResolution";
 import {
     getRaceById,
+    getRaceAbilityChoiceBonusForAbility,
     getSelectedSubrace,
-    getResolvedAbilityScoreChoices,
 } from "../data/dnd/raceResolution";
 import { DND_TALENTS } from "../data/dnd/talents";
 import type {
@@ -155,17 +155,12 @@ export function getAbilityStatBreakdown(
         });
     }
 
-    const scoreChoices = getResolvedAbilityScoreChoices(data);
-    const pickedAbilities = data.raceChoices?.abilityScoreIncrease ?? [];
-    if (
-        scoreChoices &&
-        pickedAbilities.includes(ability) &&
-        scoreChoices.abilities.includes(ability)
-    ) {
+    const choiceBonus = getRaceAbilityChoiceBonusForAbility(ability, data);
+    if (choiceBonus) {
         lines.push({
             kind: "delta",
             label: `${race?.name ?? "Raça"} (escolha de atributo)`,
-            delta: scoreChoices.amount,
+            delta: choiceBonus,
         });
     }
 

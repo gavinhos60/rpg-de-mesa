@@ -23,16 +23,21 @@ export interface RaceTrait {
     description: string;
 }
 
+/** Escolhas de aumento de atributo da raça (Meio-Elfo ou elfo com flexibilidade tipo Shadar-Kai). */
+export interface RaceAbilityScoreChoices {
+    amount: number;
+    count: number;
+    abilities: Ability[];
+    /** +2 em um e +1 em outro, ou +1 em três atributos diferentes. */
+    flex?: "two-plus-one-or-three";
+}
+
 export interface CharacterSubrace {
     id: string;
     name: string;
     description?: string;
     abilityScoreIncrease?: Partial<Record<Ability, number>>;
-    abilityScoreChoices?: {
-        amount: number;
-        count: number;
-        abilities: Ability[];
-    };
+    abilityScoreChoices?: RaceAbilityScoreChoices;
     /** Deslocamento em pés (sobrescreve o da raça base, se definido). */
     speed?: number;
     skillProficiencies?: Skill[];
@@ -49,11 +54,7 @@ export interface CharacterRace {
 
     abilityScoreIncrease?: Partial<Record<Ability, number>>;
 
-    abilityScoreChoices?: {
-        amount: number;
-        count: number;
-        abilities: Ability[];
-    };
+    abilityScoreChoices?: RaceAbilityScoreChoices;
 
     speed?: number;
 

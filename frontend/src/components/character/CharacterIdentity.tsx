@@ -23,6 +23,7 @@ import {
 import { sortTalentsByName } from "../../data/dnd/talents";
 import { readImageAsDataUrl } from "../../utils/imageUpload";
 import { formatMeters } from "../../utils/units";
+import { RaceAbilityScoreChoices } from "./RaceAbilityScoreChoices";
 
 interface CharacterIdentityProps {
     data: CharacterFormData;
@@ -119,16 +120,6 @@ export function CharacterIdentity({
                 background: data.skillProficiencies?.background ?? [],
                 talent: data.skillProficiencies?.talent ?? [],
             },
-        });
-    }
-
-    function updateRaceAbilityChoice(index: number, ability: string) {
-        const choices = [...(raceChoices["abilityScoreIncrease"] ?? [])];
-        choices[index] = ability;
-
-        onChange({
-            ...data,
-            raceChoices: { ...raceChoices, abilityScoreIncrease: choices },
         });
     }
 
@@ -744,35 +735,12 @@ export function CharacterIdentity({
                         </p>
                     </div>
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                        {Array.from({ length: resolvedAbilityChoices.count }).map(
-                            (_, index) => (
-                                <div key={index}>
-                                    <label className={labelClass} style={cinzel}>
-                                        Escolha {index + 1} *
-                                    </label>
-
-                                    <select
-                                        required
-                                        value={raceChoices["abilityScoreIncrease"]?.[index] ?? ""}
-                                        onChange={(event) =>
-                                            updateRaceAbilityChoice(index, event.target.value)
-                                        }
-                                        className={inputClass}
-                                        style={nested}
-                                    >
-                                        <option value="">Selecione</option>
-
-                                        {resolvedAbilityChoices.abilities.map((ability) => (
-                                            <option key={ability} value={ability}>
-                                                {ABILITY_NAMES[ability]}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )
-                        )}
-                    </div>
+                    <RaceAbilityScoreChoices
+                        data={data}
+                        resolvedAbilityChoices={resolvedAbilityChoices}
+                        onChange={onChange}
+                        example="um Meio-Elfo recebe +2 em Carisma e pode escolher dois atributos diferentes para receber +1 em cada."
+                    />
                 </section>
             )}
 
