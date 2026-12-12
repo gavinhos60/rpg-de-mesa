@@ -10,6 +10,7 @@ import {
   getWarlockCantrips,
   canTakeEldritchInvocation,
   hasImprovedPactWeapon,
+  warlockHasCurseSource,
   PACT_BOONS,
   WARLOCK_INVOCATIONS_KEY,
   WARLOCK_PACT_BOON_KEY,
@@ -98,7 +99,8 @@ export function CharacterWarlockChoices({
             warlockLevel,
             current,
             boonId,
-            cantripList
+            cantripList,
+            warlockHasCurseSource(previous)
           )
         );
       });
@@ -131,7 +133,8 @@ export function CharacterWarlockChoices({
                 warlockLevel,
                 current,
                 pact,
-                getWarlockCantrips(previous)
+                getWarlockCantrips(previous),
+                warlockHasCurseSource(previous)
               )
             ? [...current, invocationId]
             : current;
@@ -175,6 +178,7 @@ export function CharacterWarlockChoices({
   const bladeWeapon = getPactBladeWeaponId(data.featureChoices);
   const hexWeapon = getHexWarriorWeaponId(data.featureChoices);
   const improvedPactWeapon = hasImprovedPactWeapon(data.featureChoices);
+  const curseSource = warlockHasCurseSource(data);
   const lifedrinkerDamage = getLifedrinkerDamageType(data.featureChoices);
   const warlockCantripIds = new Set(getWarlockCantrips(data));
 
@@ -198,14 +202,14 @@ export function CharacterWarlockChoices({
 
       {showHexWarrior && (
         <ChoiceSection
-          title="Guerreiro Hexagonal"
-          subtitle="Arma de uma mão que usa Carisma para ataques e dano."
+          title="Guerreiro Maldito"
+          subtitle="Após descanso longo, toque uma arma proficiente sem duas mãos; ataques usam Carisma (também em armas de pacto com Pacto da Lâmina)."
           complete={Boolean(hexWeapon)}
         >
           {readOnly ? (
             <DetailCard
               label={getEquipmentItem(hexWeapon ?? "")?.name ?? "Não definida"}
-              detail="Arma escolhida para Guerreiro Hexagonal."
+              detail="Arma tocada no último descanso longo (Guerreiro Maldito)."
             />
           ) : (
             <WeaponGrid
@@ -273,7 +277,7 @@ export function CharacterWarlockChoices({
           title="Arma de Pacto"
           subtitle={
             improvedPactWeapon
-              ? "Arma vinculada com +1, foco arcano e pode ser empunhada em uma mão mesmo se for de duas mãos."
+              ? "Corpo a corpo ou arco/besta vinculada: +1, foco de magia de bruxo."
               : "Arma corpo a corpo vinculada que usa Carisma para ataques e dano."
           }
           complete={Boolean(bladeWeapon)}
@@ -285,7 +289,7 @@ export function CharacterWarlockChoices({
             />
           ) : (
             <WeaponGrid
-              weapons={getPactBladeWeaponOptions()}
+              weapons={getPactBladeWeaponOptions(data.featureChoices)}
               selectedId={bladeWeapon}
               onSelect={(id) => setSingleChoice(WARLOCK_PACT_BLADE_WEAPON_KEY, id)}
             />
@@ -344,7 +348,8 @@ export function CharacterWarlockChoices({
                   warlockLevel,
                   selected,
                   pactBoon,
-                  cantrips
+                  cantrips,
+                  curseSource
                 );
                 const disabled =
                   !isSelected && (!eligible || selected.length >= invocationLimit);

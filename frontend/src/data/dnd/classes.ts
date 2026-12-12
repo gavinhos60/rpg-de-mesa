@@ -1008,7 +1008,7 @@ export const DND_CLASSES: CharacterClass[] = [
             },
             {
                 id: "hexblade",
-                name: "O Hexblade",
+                name: "Lâmina Maldita",
                 level: 1,
             },
         ],

@@ -100,7 +100,7 @@ export function CharacterLevelUpModal({
       issue.includes("Pacto do Tomo") ||
       issue.includes("Livro dos Segredos") ||
       issue.includes("Bebedor de Vida") ||
-      issue.includes("Guerreiro Hexagonal") ||
+      issue.includes("Guerreiro Maldito") ||
       issue.includes("arma de pacto") ||
       issue.includes("Truques do Tomo")
   );

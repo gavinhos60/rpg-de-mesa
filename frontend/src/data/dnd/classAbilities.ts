@@ -3098,23 +3098,23 @@ const WARLOCK_ABILITIES: ClassAbility[] = [
     category: "subclass",
     source: "XGE",
   },
-  // Hexblade
+  // Lâmina Maldita (Hexblade)
   {
     id: "warlock-hexblade-hexblades-curse",
-    name: "Maldição Hexagonal",
+    name: "Maldição da Lâmina Maldita",
     level: 1,
     description:
-      "Com uma ação bônus, amaldiçoe uma criatura visível a até 9 m por 1 minuto. Você soma seu bônus de proficiência ao dano contra ela e acerta crítico com ataques em 19–20. Termina cedo se você cair inconsciente, morrer, dispensar a maldição ou amaldiçoar outra criatura. Recarrega em descanso curto ou longo.",
+      "Com uma ação bônus, amaldiçoe uma criatura visível a até 9 m por 1 minuto. A maldição termina cedo se o alvo morrer, você morrer ou ficar incapacitado. Você soma seu bônus de proficiência ao dano contra ela e acerta crítico em 19–20. Se o alvo amaldiçoado morrer, recupera PV iguais ao seu nível de bruxo + modificador de Carisma (mín. 1). Recarrega em descanso curto ou longo.",
     subclassId: "hexblade",
     category: "subclass",
     source: "XGE",
   },
   {
     id: "warlock-hexblade-hex-warrior",
-    name: "Guerreiro Hexagonal",
+    name: "Guerreiro Maldito",
     level: 1,
     description:
-      "Proficiência em armaduras médias, escudos e armas marciais. Uma arma de uma mão escolhida usa Carisma para ataques e dano.",
+      "Proficiência em armaduras médias, escudos e armas marciais. Após cada descanso longo, toque uma arma proficiente sem propriedade de duas mãos; ataques com ela usam Carisma para jogadas de ataque e dano até o próximo descanso longo. Com o Pacto da Lâmina, o benefício vale para todas as armas de pacto conjuradas.",
     subclassId: "hexblade",
     category: "subclass",
     source: "XGE",
@@ -3124,27 +3124,27 @@ const WARLOCK_ABILITIES: ClassAbility[] = [
     name: "Espectro Amaldiçoado",
     level: 6,
     description:
-      "Quando reduz um humanoide a 0 PV, pode amaldiçoar a alma para servir como espectro temporário até descanso longo.",
+      "Quando mata um humanoide, pode erguer seu espírito como espectro com PV temporários iguais à metade do seu nível de bruxo, bônus de ataque igual ao seu modificador de Carisma (mín. +0) e turnos próprios. Obedece comandos verbais até o fim do próximo descanso longo. Uma vez por descanso longo.",
     subclassId: "hexblade",
     category: "subclass",
     source: "XGE",
   },
   {
     id: "warlock-hexblade-armor-of-hexes",
-    name: "Armadura de Hexes",
+    name: "Armadura de Maldições",
     level: 10,
     description:
-      "Quando a criatura amaldiçoada por Maldição Hexagonal falha em uma salvaguarda, você pode cancelar a maldição para impor desvantagem no próximo ataque dela contra você.",
+      "Se o alvo amaldiçoado pela Maldição da Lâmina Maldita o acertar com um ataque, use sua reação para rolar 1d6; em 4 ou mais, o ataque falha contra você, independentemente do resultado.",
     subclassId: "hexblade",
     category: "subclass",
     source: "XGE",
   },
   {
     id: "warlock-hexblade-master-of-hexes",
-    name: "Mestre dos Hexes",
+    name: "Mestre das Maldições",
     level: 14,
     description:
-      "Quando reduz a 0 PV a criatura amaldiçoada por Maldição Hexagonal, pode transferir a maldição para outra criatura visível a até 9 m.",
+      "Quando o alvo amaldiçoado pela Maldição da Lâmina Maldita morre, pode transferir a maldição a outra criatura visível a até 9 m que não esteja incapacitada. Ao transferir assim, você não recupera PV pela morte do alvo anterior.",
     subclassId: "hexblade",
     category: "subclass",
     source: "XGE",

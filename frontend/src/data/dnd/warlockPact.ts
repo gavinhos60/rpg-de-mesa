@@ -1,5 +1,11 @@
 import type { CharacterFormData, Spell } from "../../types/character";
-import { getEquipmentItem, MARTIAL_MELEE_WEAPON_IDS, SIMPLE_MELEE_WEAPON_IDS } from "./equipment";
+import {
+  getEquipmentItem,
+  IMPROVED_PACT_RANGED_WEAPON_IDS,
+  MARTIAL_MELEE_WEAPON_IDS,
+  SIMPLE_MELEE_WEAPON_IDS,
+  TWO_HANDED_WEAPON_IDS,
+} from "./equipment";
 import {
   canTakeEldritchInvocation,
   getEldritchInvocation,
@@ -8,6 +14,7 @@ import {
   getSelectedEldritchInvocations,
   getWarlockCantrips,
   hasImprovedPactWeapon,
+  warlockHasCurseSource,
 } from "./eldritchInvocations";
 import { DND_SPELLS, getSpell } from "./spells";
 
@@ -24,25 +31,7 @@ export const LIFEDRINKER_DAMAGE_TYPES = [
   { id: "force", name: "Força" },
 ] as const;
 
-/** Armas corpo a corpo de uma mão (Guerreiro Hexagonal). */
-export const HEX_WARRIOR_WEAPON_IDS = [
-  "battleaxe",
-  "flail",
-  "glaive",
-  "longsword",
-  "morningstar",
-  "quarterstaff",
-  "rapier",
-  "scimitar",
-  "shortsword",
-  "sickle",
-  "spear",
-  "trident",
-  "war-pick",
-  "warhammer",
-  "whip",
-  "hand-crossbow",
-] as const;
+const TWO_HANDED_WEAPON_SET = new Set<string>(TWO_HANDED_WEAPON_IDS);
 
 const CASTER_CLASSES = [
   "bard",
@@ -77,16 +66,25 @@ export function getLevel1RitualSpells(): Spell[] {
   ).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
-export function getPactBladeWeaponOptions() {
+export function getPactBladeWeaponOptions(
+  featureChoices?: Record<string, string[]>
+) {
   const ids = [...SIMPLE_MELEE_WEAPON_IDS, ...MARTIAL_MELEE_WEAPON_IDS];
+  if (hasImprovedPactWeapon(featureChoices)) {
+    ids.push(...IMPROVED_PACT_RANGED_WEAPON_IDS);
+  }
   return ids
     .map((id) => getEquipmentItem(id))
     .filter(Boolean)
     .map((item) => item!);
 }
 
+/** Armas simples/marciais corpo a corpo sem propriedade de duas mãos (Guerreiro Maldito). */
 export function getHexWarriorWeaponOptions() {
-  return HEX_WARRIOR_WEAPON_IDS.map((id) => getEquipmentItem(id)).filter(Boolean);
+  return [...SIMPLE_MELEE_WEAPON_IDS, ...MARTIAL_MELEE_WEAPON_IDS]
+    .filter((id) => !TWO_HANDED_WEAPON_SET.has(id))
+    .map((id) => getEquipmentItem(id))
+    .filter(Boolean);
 }
 
 function choiceValues(
@@ -162,7 +160,16 @@ export function getAllWarlockChoicesIssues(
       issues.push("Remova uma invocação mística inválida.");
       return;
     }
-    if (!canTakeEldritchInvocation(invocation, warlockLevel, selected, pactBoon, cantrips)) {
+    if (
+      !canTakeEldritchInvocation(
+        invocation,
+        warlockLevel,
+        selected,
+        pactBoon,
+        cantrips,
+        warlockHasCurseSource(data)
+      )
+    ) {
       issues.push(`A invocação "${invocation.name}" não cumpre os pré-requisitos.`);
     }
   });
@@ -227,8 +234,39 @@ export function getWarlockPactExtrasIssues(
 
   if (subclassId === "hexblade" && warlockLevel >= 1) {
     if (!getHexWarriorWeaponId(data.featureChoices)) {
-      issues.push("Escolha a arma de uma mão do Guerreiro Hexagonal.");
+      issues.push(
+        "Escolha a arma do Guerreiro Maldito (sem propriedade de duas mãos)."
+      );
     }
+    const hexWeapon = getHexWarriorWeaponId(data.featureChoices);
+    if (hexWeapon && TWO_HANDED_WEAPON_SET.has(hexWeapon)) {
+      issues.push(
+        "Guerreiro Maldito: a arma escolhida não pode ter propriedade de duas mãos."
+      );
+    }
+  }
+
+  if (
+    (invocations.includes("maddening-hex") ||
+      invocations.includes("relentless-hex")) &&
+    !warlockHasCurseSource(data)
+  ) {
+    issues.push(
+      "Maldição Enlouquecedora/Incansável exige Bruxaria, Lâmina Maldita ou outra fonte de maldição."
+    );
+  }
+
+  const bladeWeapon = getPactBladeWeaponId(data.featureChoices);
+  if (
+    bladeWeapon &&
+    IMPROVED_PACT_RANGED_WEAPON_IDS.includes(
+      bladeWeapon as (typeof IMPROVED_PACT_RANGED_WEAPON_IDS)[number]
+    ) &&
+    !invocations.includes("improved-pact-weapon")
+  ) {
+    issues.push(
+      "Arcos/bestas na arma de pacto exigem a invocação Arma de Pacto Aprimorada."
+    );
   }
 
   return issues;
@@ -308,7 +346,9 @@ export function getWarlockPactSummary(data: CharacterFormData): string[] {
 
   const hexWeapon = getHexWarriorWeaponId(data.featureChoices);
   if (hexWeapon) {
-    lines.push(`Guerreiro Hexagonal: ${getEquipmentItem(hexWeapon)?.name ?? hexWeapon}`);
+    lines.push(
+      `Guerreiro Maldito: ${getEquipmentItem(hexWeapon)?.name ?? hexWeapon}`
+    );
   }
 
   const lifedrinker = getLifedrinkerDamageType(data.featureChoices);

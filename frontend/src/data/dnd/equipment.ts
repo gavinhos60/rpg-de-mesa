@@ -148,6 +148,25 @@ export const MARTIAL_WEAPON_IDS = [
 
 export const MARTIAL_MELEE_WEAPON_IDS = MARTIAL_WEAPON_IDS.slice(0, 18);
 
+/** Armas com propriedade de duas mãos (Guerreiro Maldito não pode canalizar Carisma nelas). */
+export const TWO_HANDED_WEAPON_IDS = [
+    "greatclub",
+    "glaive",
+    "greataxe",
+    "greatsword",
+    "halberd",
+    "lance",
+    "maul",
+    "pike",
+] as const;
+
+export const IMPROVED_PACT_RANGED_WEAPON_IDS = [
+    "shortbow",
+    "longbow",
+    "light-crossbow",
+    "heavy-crossbow",
+] as const;
+
 export function stack(itemId: string, quantity = 1): EquipmentStack {
     return { itemId, quantity };
 }
