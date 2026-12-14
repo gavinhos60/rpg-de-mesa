@@ -68,6 +68,8 @@ export function attachGameSocket(httpServer: HttpServer) {
       origin: "*",
       methods: ["GET", "POST"],
     },
+    /** Mapas em data URL no board:state — padrão do Socket.IO é ~1 MB e quebra upload. */
+    maxHttpBufferSize: 16 * 1024 * 1024,
   });
 
   setGameIo(io);

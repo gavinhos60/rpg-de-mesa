@@ -853,6 +853,19 @@ export function GameRoom() {
       void emitBoardUpdate(sock, sid, payload).then((result) => {
         if (!result.ok) {
           console.warn("board:update falhou", result.error);
+          const mapHeavy =
+            (payload.mapUrl?.startsWith("data:") &&
+              payload.mapUrl.length > 500_000) ||
+            (payload.preparedMaps ?? []).some(
+              (entry) =>
+                entry.mapUrl?.startsWith("data:") &&
+                entry.mapUrl.length > 500_000
+            );
+          if (mapHeavy) {
+            window.alert(
+              "Falha ao sincronizar o mapa com o servidor. A imagem pode estar grande demais — envie de novo pelo painel do mestre (ela será comprimida) ou use um link https://..."
+            );
+          }
         }
       });
     };

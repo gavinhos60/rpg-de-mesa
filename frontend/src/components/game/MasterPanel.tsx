@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { readMapImageAsDataUrl } from "../../utils/mapImageUpload";
 import type { BoardState, BoardToken, CampaignCharacterLite, CombatState } from "../../types/game";
 import {
   DEFAULT_GRID_SIZE,
@@ -1433,10 +1434,14 @@ export function MasterPanel({
                         return;
                       }
                       try {
-                        const dataUrl = await readImageAsDataUrl(file, 4096);
+                        const dataUrl = await readMapImageAsDataUrl(file);
                         setMapUrl(dataUrl);
-                      } catch {
-                        window.alert("Não foi possível ler a imagem.");
+                      } catch (error) {
+                        window.alert(
+                          error instanceof Error
+                            ? error.message
+                            : "Não foi possível ler a imagem."
+                        );
                       }
                     })();
                   }}
