@@ -424,6 +424,8 @@ export interface CharacterFormData {
     lore: string;
     quests: string;
     loreDetails: CharacterLoreDetails;
+    /** Até 2 imagens para exibir na mesa (data URL ou https). */
+    portraitGallery?: string[];
     hitPoints: number | null;
     asiSelections: Record<string, AsiSelection>;
     featureChoices: Record<string, string[]>;

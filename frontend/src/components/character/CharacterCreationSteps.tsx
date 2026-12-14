@@ -14,6 +14,7 @@ const steps = [
     "Equipamentos",
     "Magias",
     "Lore",
+    "Retratos",
     "Ficha",
 ];
 

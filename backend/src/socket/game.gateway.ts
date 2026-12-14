@@ -590,24 +590,36 @@ export function attachGameSocket(httpServer: HttpServer) {
         ack?
       ) => {
         try {
-          const { membership, room } = await loadContext(
-            Number(payload.sessionId)
-          );
-          if (membership.role !== "MASTER") {
-            ack?.({ ok: false, error: "Apenas o mestre pode exibir retratos" });
-            return;
-          }
+          const { room } = await loadContext(Number(payload.sessionId));
           const imageUrl = String(payload.imageUrl ?? "").trim();
           if (!imageUrl) {
             ack?.({ ok: false, error: "Imagem inválida" });
             return;
           }
           const title = String(payload.title ?? "").trim();
-          io.to(room).emit("portrait:show", { imageUrl, title });
-          ack?.({ ok: true });
+          const spotlightId = randomUUID();
+          io.to(room).emit("portrait:show", { spotlightId, imageUrl, title });
+          ack?.({ ok: true, spotlightId });
         } catch (error) {
           console.error(error);
           ack?.({ ok: false, error: "Falha ao exibir retrato" });
+        }
+      }
+    );
+
+    socket.on(
+      "portrait:dismiss",
+      async (payload: { sessionId: number; spotlightId?: string }, ack?) => {
+        try {
+          const { room } = await loadContext(Number(payload.sessionId));
+          const spotlightId = String(payload.spotlightId ?? "").trim();
+          io.to(room).emit("portrait:dismiss", {
+            spotlightId: spotlightId || undefined,
+          });
+          ack?.({ ok: true });
+        } catch (error) {
+          console.error(error);
+          ack?.({ ok: false, error: "Falha ao fechar retrato" });
         }
       }
     );

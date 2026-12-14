@@ -37,6 +37,7 @@ import {
   emitChatMessage,
   emitCharacterAction,
   emitCharacterUpdated,
+  emitPortraitDismiss,
   emitPortraitShow,
   emitCheckRequest,
   emitCombatEnd,
@@ -182,6 +183,7 @@ export function GameRoom() {
     null
   );
   const [portraitSpotlight, setPortraitSpotlight] = useState<{
+    spotlightId: string;
     url: string;
     title: string;
   } | null>(null);
@@ -647,12 +649,29 @@ export function GameRoom() {
 
         currentSocket.on(
           "portrait:show",
-          (payload: { imageUrl?: string; title?: string }) => {
+          (payload: {
+            spotlightId?: string;
+            imageUrl?: string;
+            title?: string;
+          }) => {
             const url = String(payload?.imageUrl ?? "").trim();
             if (!url) return;
             setPortraitSpotlight({
+              spotlightId: String(payload.spotlightId ?? "").trim() || `local-${Date.now()}`,
               url,
               title: String(payload?.title ?? "").trim(),
+            });
+          }
+        );
+
+        currentSocket.on(
+          "portrait:dismiss",
+          (payload: { spotlightId?: string }) => {
+            setPortraitSpotlight((current) => {
+              if (!current) return null;
+              const id = String(payload?.spotlightId ?? "").trim();
+              if (id && current.spotlightId !== id) return current;
+              return null;
             });
           }
         );
@@ -1164,13 +1183,31 @@ export function GameRoom() {
   }
 
   async function handleSharePortrait(imageUrl: string, title: string) {
-    if (!isMaster || !socket || !sessionId) return;
+    if (!socket || !sessionId) return;
     const result = await emitPortraitShow(socket, sessionId, {
       imageUrl,
       title,
     });
     if (!result.ok) {
       alert(result.error || "Não foi possível exibir o retrato.");
+      return;
+    }
+    if (result.spotlightId) {
+      setPortraitSpotlight({
+        spotlightId: result.spotlightId,
+        url: imageUrl,
+        title,
+      });
+    }
+  }
+
+  function handleDismissPortrait() {
+    if (!portraitSpotlight) return;
+    const id = portraitSpotlight.spotlightId;
+    if (socket && sessionId) {
+      void emitPortraitDismiss(socket, sessionId, id);
+    } else {
+      setPortraitSpotlight(null);
     }
   }
 
@@ -2477,7 +2514,7 @@ export function GameRoom() {
         <PortraitSpotlight
           url={portraitSpotlight.url}
           title={portraitSpotlight.title || undefined}
-          onClose={() => setPortraitSpotlight(null)}
+          onClose={handleDismissPortrait}
         />
       ) : null}
 
@@ -2538,9 +2575,8 @@ export function GameRoom() {
             sheetReadOnly ? undefined : handlePersistAbilityNames
           }
           onSheetSync={sheetReadOnly ? undefined : handleOpenCharacterSheetSync}
-          onSharePortrait={
-            isMaster ? handleSharePortrait : undefined
-          }
+          onSharePortrait={socket && sessionId ? handleSharePortrait : undefined}
+          allowPortraitGalleryEdit={!sheetReadOnly}
         />
       )}
 

@@ -19,6 +19,7 @@ import { CharacterSkills } from "../components/character/CharacterSkills";
 import { CharacterEquipment } from "../components/character/CharacterEquipment";
 import { CharacterSpells } from "../components/character/CharacterSpells";
 import { CharacterLore } from "../components/character/CharacterLore";
+import { CharacterPortraitGallery } from "../components/character/CharacterPortraitGallery";
 import { CharacterSheetReview } from "../components/character/CharacterSheetReview";
 
 import type { CharacterFormData } from "../types/character";
@@ -39,6 +40,7 @@ import {
     RibbonButton,
     romanStep,
 } from "../components/icons/MedievalIcons";
+import { normalizePortraitGallery } from "../utils/normalizeCharacterFormData";
 
 const STEP_TITLES = [
     "Identidade",
@@ -48,6 +50,7 @@ const STEP_TITLES = [
     "Equipamentos",
     "Magias",
     "Lore",
+    "Retratos",
     "Ficha",
 ];
 
@@ -121,6 +124,7 @@ const initialData: CharacterFormData = {
     },
     lore: "",
     quests: "",
+    portraitGallery: [],
     loreDetails: {
         appearance: "",
         personalityTraits: "",
@@ -212,6 +216,7 @@ function mergeSheet(
             bonds: sheet.loreDetails?.bonds ?? "",
             flaws: sheet.loreDetails?.flaws ?? "",
         },
+        portraitGallery: normalizePortraitGallery(sheet.portraitGallery),
         asiSelections: sheet.asiSelections ?? {},
         featureChoices: sheet.featureChoices ?? {},
         abilityDisplayNames: sheet.abilityDisplayNames,
@@ -465,6 +470,12 @@ function CreateCharacterForm({ editId }: { editId: number | null }) {
                                 <CharacterLore data={data} onChange={setData} />
                             )}
                             {currentStep === 8 && (
+                                <CharacterPortraitGallery
+                                    data={data}
+                                    onChange={setData}
+                                />
+                            )}
+                            {currentStep === 9 && (
                                 <CharacterSheetReview
                                     data={data}
                                     backgrounds={DND_BACKGROUNDS}
@@ -497,7 +508,7 @@ function CreateCharacterForm({ editId }: { editId: number | null }) {
                                         ← Anterior
                                     </button>
 
-                                    {currentStep < 8 ? (
+                                    {currentStep < 9 ? (
                                         <RibbonButton
                                             type="button"
                                             onClick={handleNext}

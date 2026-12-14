@@ -473,11 +473,26 @@ export function emitPortraitShow(
   socket: Socket,
   sessionId: number,
   payload: { imageUrl: string; title?: string }
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; spotlightId?: string }> {
   return new Promise((resolve) => {
     socket.emit(
       "portrait:show",
       { sessionId, ...payload },
+      (response: { ok: boolean; error?: string; spotlightId?: string }) =>
+        resolve(response ?? { ok: false })
+    );
+  });
+}
+
+export function emitPortraitDismiss(
+  socket: Socket,
+  sessionId: number,
+  spotlightId?: string
+): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    socket.emit(
+      "portrait:dismiss",
+      { sessionId, spotlightId },
       (response: { ok: boolean; error?: string }) =>
         resolve(response ?? { ok: false })
     );

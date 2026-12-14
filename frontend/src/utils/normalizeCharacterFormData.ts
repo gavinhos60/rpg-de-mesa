@@ -136,6 +136,14 @@ export function normalizeCharacterFormData(
     resources: raw.resources
       ? normalizeResourcesState(raw.resources)
       : emptyResourcesState(),
+    portraitGallery: normalizePortraitGallery(raw.portraitGallery),
   };
   return stampComputedAbilityScores(normalized);
+}
+
+export function normalizePortraitGallery(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    .slice(0, 2);
 }
