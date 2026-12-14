@@ -40,7 +40,6 @@ export function createGameSocket(): Socket {
     autoConnect: false,
     auth: { token },
     transports: ["websocket", "polling"],
-    maxHttpBufferSize: 16 * 1024 * 1024,
   });
 }
 
