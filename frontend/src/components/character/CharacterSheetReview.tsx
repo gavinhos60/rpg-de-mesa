@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { CharacterPortraitGallery } from "./CharacterPortraitGallery";
 import type {
     Ability,
     CharacterBackground,
@@ -125,6 +126,12 @@ interface CharacterSheetReviewProps {
     onPersistAbilityNames?: (data: CharacterFormData) => Promise<void>;
     /** Mestre: exibir retrato para todos na mesa. */
     onShareAvatar?: () => void;
+    /** Galeria de retratos (mesa / edição). */
+    portraitGallery?: {
+        onShowAtTable?: (imageUrl: string, title: string) => void;
+        allowEdit?: boolean;
+        characterName?: string;
+    };
 }
 
 const ALIGNMENT_NAMES: Record<string, string> = {
@@ -176,6 +183,7 @@ export function CharacterSheetReview({
     allowAbilityNameEdit = false,
     onPersistAbilityNames,
     onShareAvatar,
+    portraitGallery,
 }: CharacterSheetReviewProps) {
     const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -660,6 +668,33 @@ export function CharacterSheetReview({
                         )}
                     </section>
                 </div>
+
+                {(portraitGallery?.allowEdit ||
+                    portraitGallery?.onShowAtTable ||
+                    (data.portraitGallery?.length ?? 0) > 0) && (
+                    <section className="mb-8">
+                        <RuleTitle>Retratos</RuleTitle>
+                        <div
+                            className="border p-5"
+                            style={{
+                                borderColor: "var(--color-border-strong)",
+                                backgroundColor: "var(--color-surface)",
+                            }}
+                        >
+                            <CharacterPortraitGallery
+                                data={data}
+                                onChange={(updater) => {
+                                    if (onChange) onChange(updater);
+                                }}
+                                readOnly={!portraitGallery?.allowEdit}
+                                onShowAtTable={portraitGallery?.onShowAtTable}
+                                characterName={
+                                    portraitGallery?.characterName ?? data.name
+                                }
+                            />
+                        </div>
+                    </section>
+                )}
 
             </div>
 

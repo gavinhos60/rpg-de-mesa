@@ -9,7 +9,6 @@ import type {
   Spell,
 } from "../../types/character";
 import type { CampaignCharacterLite } from "../../types/game";
-import { CharacterPortraitGallery } from "../character/CharacterPortraitGallery";
 import { CharacterSheetReview } from "../character/CharacterSheetReview";
 import { DND_BACKGROUNDS } from "../../data/dnd/backgrounds";
 import { ABILITIES, getAbilityModifier } from "../../data/dnd/abilities";
@@ -276,42 +275,22 @@ export function PlayableSheetDrawer({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5 md:p-6">
-          {sheet &&
-          (allowPortraitGalleryEdit ||
-            (sheet.portraitGallery?.length ?? 0) > 0 ||
-            onSharePortrait) ? (
-            <section
-              className="mb-6 border-b pb-5"
-              style={{ borderColor: "var(--color-border)" }}
-            >
-              <h3
-                className="mb-3 text-sm text-[var(--color-ink)]"
-                style={{ fontFamily: "'Cinzel', serif", fontWeight: 600 }}
-              >
-                Retratos
-              </h3>
-              <CharacterPortraitGallery
-                data={sheet}
-                onChange={(updater) => {
-                  updateSheet((previous) => {
-                    if (!previous) return previous;
-                    const next =
-                      typeof updater === "function"
-                        ? updater(previous)
-                        : updater;
-                    return next;
-                  });
-                }}
-                readOnly={!allowPortraitGalleryEdit}
-                onShowAtTable={onSharePortrait}
-                characterName={character.name}
-              />
-            </section>
-          ) : null}
           <CharacterSheetReview
             data={sheet}
             backgrounds={DND_BACKGROUNDS}
             canRoll
+            portraitGallery={
+              sheet &&
+              (allowPortraitGalleryEdit ||
+                (sheet.portraitGallery?.length ?? 0) > 0 ||
+                onSharePortrait)
+                ? {
+                    onShowAtTable: onSharePortrait,
+                    allowEdit: allowPortraitGalleryEdit,
+                    characterName: character.name,
+                  }
+                : undefined
+            }
             onShareAvatar={
               onSharePortrait && sheet?.avatar
                 ? () =>
