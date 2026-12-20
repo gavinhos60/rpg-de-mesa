@@ -924,23 +924,6 @@ export function mergeRemoteBoardState(
   };
 }
 
-function preparedMapsSignature(board: BoardState): string {
-  return JSON.stringify(
-    (board.preparedMaps ?? []).map((entry) => [entry.id, entry.mapUrl ?? ""])
-  );
-}
-
-function playerViewsMapSignature(
-  views: Record<string, PlayerMapView> | undefined
-): string {
-  if (!views) return "";
-  return JSON.stringify(
-    Object.entries(views)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, view]) => [key, view.mapUrl ?? ""])
-  );
-}
-
 function stripPlayerViewMapUrl(view: PlayerMapView): PlayerMapView {
   const { mapUrl: _omitted, ...rest } = view;
   return rest as PlayerMapView;
@@ -1054,31 +1037,10 @@ function mergePlayerViewsWire(
   return next;
 }
 
-function resolvePlayerViewsMapUrls(
-  views: Record<string, PlayerMapView>,
-  boardBefore: BoardState
-): Record<string, PlayerMapView> {
-  const prevViews = boardBefore.playerViewsByUserId ?? {};
-  const fallbackFrozen =
-    Object.values(prevViews).find((view) => view.mapUrl?.trim())?.mapUrl ||
-    boardBefore.playerMapView?.mapUrl ||
-    boardBefore.mapUrl ||
-    "";
-  const out: Record<string, PlayerMapView> = {};
-  for (const [key, view] of Object.entries(views)) {
-    const prior = prevViews[key];
-    const mapUrl =
-      view.mapUrl != null && view.mapUrl !== ""
-        ? view.mapUrl
-        : prior?.mapUrl || fallbackFrozen;
-    out[key] = { ...prior, ...view, mapUrl };
-  }
-  return out;
-}
-
 /** Campos leves. Imagens de mapa já salvas no servidor não entram aqui. */
 function boardPayloadWithoutHeavyAssets(current: BoardState): BoardState {
   return {
+    mapUrl: "",
     mapWidth: current.mapWidth,
     mapHeight: current.mapHeight,
     mapPixelWidth: current.mapPixelWidth,
