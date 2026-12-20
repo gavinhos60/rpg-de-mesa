@@ -49,6 +49,8 @@ export type BoardToken = {
   onPlayerScene?: boolean;
   /** Mapa (URL) onde o token está posicionado. Ausente = mapa ativo na criação. */
   sceneMapUrl?: string;
+  /** Id da página salva. No socket substitui `sceneMapUrl` para não reenviar a imagem. */
+  scenePageId?: string;
 };
 
 export type BoardDrawing = {
@@ -877,7 +879,25 @@ export function mergeRemoteBoardState(
     preparedMaps,
     playerViewsByUserId,
     playerMapView,
-    tokens: incoming.tokens,
+    tokens: incoming.tokens
+      ? incoming.tokens.map((token) => {
+          const prev = previous.tokens.find((item) => item.id === token.id);
+          const fromPage = token.scenePageId
+            ? library.find((entry) => entry.id === token.scenePageId)?.mapUrl
+            : undefined;
+          const sceneMapUrl =
+            token.sceneMapUrl != null && token.sceneMapUrl !== ""
+              ? token.sceneMapUrl
+              : fromPage || prev?.sceneMapUrl;
+          return {
+            ...(prev ?? token),
+            ...token,
+            imageUrl: token.imageUrl || prev?.imageUrl,
+            sceneMapUrl,
+            scenePageId: undefined,
+          };
+        })
+      : previous.tokens,
     drawings: incoming.drawings ?? previous.drawings,
     rulers: incoming.rulers ?? previous.rulers,
     effects: incoming.effects ?? previous.effects,

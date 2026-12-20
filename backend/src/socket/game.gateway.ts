@@ -104,7 +104,19 @@ export function attachGameSocket(httpServer: HttpServer) {
     const payload: BoardState = { ...board };
     delete payload.mapLayoutsByUrl;
     delete payload.preparedMaps;
-    delete payload.preparedMapsRemoveIds;
+
+    payload.tokens = board.tokens.map((token) => {
+      const page = (board.preparedMaps ?? []).find(
+        (entry) => entry.mapUrl && entry.mapUrl === token.sceneMapUrl
+      );
+      if (
+        page ||
+        (token.sceneMapUrl && token.sceneMapUrl.length > 2048)
+      ) {
+        return { ...token, sceneMapUrl: "", scenePageId: page?.id };
+      }
+      return token;
+    });
 
     const activeUrl = board.mapUrl ?? "";
     const prepared = (board.preparedMaps ?? []).find(

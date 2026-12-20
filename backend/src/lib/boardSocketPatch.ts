@@ -89,17 +89,29 @@ function resolvePlayerMapView(
 
 function mergeTokenImages(
   before: BoardState["tokens"],
-  incoming: BoardState["tokens"] | undefined
+  incoming: BoardState["tokens"] | undefined,
+  pages: PreparedMap[] | undefined
 ): BoardState["tokens"] {
   if (!incoming) return before;
   const prevById = new Map(before.map((token) => [token.id, token]));
   return incoming.map((token) => {
     const prev = prevById.get(token.id);
-    if (!prev) return token;
+    const fromPage = token.scenePageId
+      ? pages?.find((entry) => entry.id === token.scenePageId)?.mapUrl
+      : undefined;
+    const sceneMapUrl =
+      token.sceneMapUrl != null && token.sceneMapUrl !== ""
+        ? token.sceneMapUrl
+        : fromPage || prev?.sceneMapUrl;
+    if (!prev) {
+      return { ...token, sceneMapUrl, scenePageId: undefined };
+    }
     return {
       ...prev,
       ...token,
       imageUrl: token.imageUrl || prev.imageUrl,
+      sceneMapUrl,
+      scenePageId: undefined,
     };
   });
 }
@@ -198,7 +210,7 @@ export function applyMasterBoardSocketPatch(
       incoming.fogExemptUserIds ?? boardBefore.fogExemptUserIds,
     playerViewsByUserId,
     playerMapView,
-    tokens: mergeTokenImages(boardBefore.tokens, incoming.tokens),
+    tokens: mergeTokenImages(boardBefore.tokens, incoming.tokens, preparedMaps),
     drawings: incoming.drawings ?? boardBefore.drawings,
     rulers: incoming.rulers ?? boardBefore.rulers,
     effects: incoming.effects ?? boardBefore.effects,

@@ -54,6 +54,7 @@ export type BoardToken = {
   onPlayerScene?: boolean;
   /** Mapa (URL) onde o token está posicionado. */
   sceneMapUrl?: string;
+  scenePageId?: string;
 };
 
 export type BoardDrawing = {
