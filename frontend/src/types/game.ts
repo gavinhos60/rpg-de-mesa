@@ -645,12 +645,14 @@ export function boardMapForViewer(
 
   if (isMaster && options?.watchPlayerScene) {
     const watchUid = options.watchPlayerUserId;
-    const view =
-      (watchUid != null ? views[String(watchUid)] : undefined) ??
-      viewList[0] ??
-      board.playerMapView ??
-      null;
-    if (view) return applyPlayerMapView(board, view);
+    if (watchUid != null) {
+      const view = views[String(watchUid)];
+      if (view?.mapUrl) return applyPlayerMapView(board, view);
+      return board;
+    }
+    const fallback =
+      viewList.find((view) => view.mapUrl) ?? board.playerMapView ?? null;
+    if (fallback?.mapUrl) return applyPlayerMapView(board, fallback);
   }
   if (isMaster) return board;
 
@@ -1369,8 +1371,9 @@ export function tokensForViewer(
       const watchUid = options.watchPlayerUserId;
       if (watchUid != null) {
         const myView = views[String(watchUid)];
-        const myUrl =
-          myView?.mapUrl ?? board.playerMapView?.mapUrl ?? activeMapUrl;
+        const myUrl = myView?.mapUrl?.trim()
+          ? myView.mapUrl
+          : activeMapUrl;
         return board.tokens.filter((token) => {
           const scene = resolveTokenSceneMapUrl(token, activeMapUrl);
           if (scene !== myUrl) return false;

@@ -291,26 +291,18 @@ export function GameRoom() {
   sessionIdRef.current = sessionId;
 
   useEffect(() => {
-    if (!watchPlayerScene) return;
-    const views = board.playerViewsByUserId ?? {};
+    if (!watchPlayerScene || watchPlayerUserId != null) return;
     const playerIds = members
       .filter((member) => member.role === "PLAYER")
       .map((member) => member.userId);
-    const viewIds = Object.keys(views).map(Number);
-    const candidates =
-      playerIds.filter((id) => viewIds.includes(id)).length > 0
-        ? playerIds.filter((id) => viewIds.includes(id))
-        : playerIds.length > 0
-          ? playerIds
-          : viewIds;
-    if (candidates.length === 0) return;
-    if (
-      watchPlayerUserId != null &&
-      candidates.includes(watchPlayerUserId)
-    ) {
-      return;
-    }
-    setWatchPlayerUserId(candidates[0]);
+    const viewIds = Object.keys(board.playerViewsByUserId ?? {})
+      .map(Number)
+      .filter((id) => Number.isFinite(id));
+    const first =
+      viewIds.find((id) => playerIds.includes(id)) ??
+      playerIds[0] ??
+      viewIds[0];
+    if (first != null) setWatchPlayerUserId(first);
   }, [
     board.playerViewsByUserId,
     members,

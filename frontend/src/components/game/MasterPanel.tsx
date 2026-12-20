@@ -501,7 +501,7 @@ export function MasterPanel({
       height: next.mapHeight,
     });
     if (next.mapUrl !== board.mapUrl) {
-      setMovePlayerIds([]);
+      setMovePlayerIds(fogPlayers.map((player) => player.userId));
       setPendingScene(next);
       return;
     }
@@ -712,19 +712,6 @@ export function MasterPanel({
     if (next.heightDraft != null) setMapHeightDraft(next.heightDraft);
     setPendingScene(null);
     setMovePlayerIds([]);
-  }
-
-  function bringPlayersToCurrentScene() {
-    onBoardChange({
-      ...board,
-      playerMapView: null,
-      playerViewsByUserId: {},
-      tokens: board.tokens.map((token) => ({
-        ...token,
-        sceneMapUrl: board.mapUrl || token.sceneMapUrl,
-        onPlayerScene: undefined,
-      })),
-    });
   }
 
   function addNpcToken() {
@@ -1351,16 +1338,6 @@ export function MasterPanel({
                   </select>
                 </label>
               ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  onWatchPlayerSceneChange?.(false);
-                  bringPlayersToCurrentScene();
-                }}
-                className="text-[11px] font-medium text-[var(--color-crimson)] underline"
-              >
-                Trazer todos para este mapa
-              </button>
             </div>
           </div>
         ) : null}
