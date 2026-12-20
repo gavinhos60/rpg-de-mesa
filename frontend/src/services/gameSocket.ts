@@ -9,6 +9,12 @@ import type {
   SessionRuntimeState,
 } from "../types/game";
 import { api } from "./api";
+import {
+  mesaLog,
+  mesaLogSlow,
+  mesaWarn,
+  summarizeBoardWire,
+} from "../utils/gameDebug";
 
 function socketBaseUrl(): string {
   const base = api.defaults.baseURL || "http://localhost:3000";
@@ -34,22 +40,66 @@ export type JoinSessionResult = {
 
 type Ack<T = unknown> = (response: T) => void;
 
+export function attachGameSocketLogger(socket: Socket): void {
+  socket.on("connect", () => {
+    mesaLog("socket.connect", { socketId: socket.id });
+  });
+  socket.on("disconnect", (reason) => {
+    mesaWarn("socket.disconnect", { reason });
+  });
+  socket.on("connect_error", (error: Error) => {
+    mesaWarn("socket.connect_error", { message: error.message });
+  });
+  socket.io.on("reconnect", (attempt) => {
+    mesaLog("socket.reconnect", { attempt });
+  });
+  socket.io.on("reconnect_attempt", (attempt) => {
+    mesaLog("socket.reconnect_attempt", { attempt });
+  });
+  socket.io.on("reconnect_error", (error: Error) => {
+    mesaWarn("socket.reconnect_error", { message: error.message });
+  });
+}
+
 export function createGameSocket(): Socket {
   const token = localStorage.getItem("token");
-  return io(socketBaseUrl(), {
+  const socket = io(socketBaseUrl(), {
     autoConnect: false,
     auth: { token },
     transports: ["websocket", "polling"],
+    perMessageDeflate: { threshold: 1024 },
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 800,
+    reconnectionDelayMax: 5_000,
+    timeout: 20_000,
   });
+  attachGameSocketLogger(socket);
+  return socket;
 }
 
 export function joinSession(
   socket: Socket,
   sessionId: number
 ): Promise<JoinSessionResult> {
+  const started = performance.now();
   return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      mesaWarn("session.join.timeout", { sessionId, ms: 45_000 });
+      resolve({ ok: false, error: "Tempo esgotado ao entrar na sala" });
+    }, 45_000);
     socket.emit("session:join", { sessionId }, (response: JoinSessionResult) => {
-      resolve(response ?? { ok: false, error: "Sem resposta do servidor" });
+      window.clearTimeout(timer);
+      const result = response ?? { ok: false, error: "Sem resposta do servidor" };
+      mesaLogSlow("session.join", performance.now() - started, {
+        sessionId,
+        ok: result.ok,
+        error: result.error,
+      });
+      if (!result.ok) {
+        mesaWarn("session.join.fail", { sessionId, error: result.error });
+      }
+      resolve(result);
     });
   });
 }
@@ -59,11 +109,39 @@ export function emitBoardUpdate(
   sessionId: number,
   board: BoardState
 ): Promise<{ ok: boolean; error?: string }> {
+  const started = performance.now();
+  const wire = summarizeBoardWire(board);
+  mesaLog("board.update.send", { sessionId, ...wire });
   return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      mesaWarn("board.update.timeout", {
+        sessionId,
+        ms: 30_000,
+        ...wire,
+      });
+      resolve({ ok: false, error: "Tempo esgotado (board:update)" });
+    }, 30_000);
     socket.emit(
       "board:update",
       { sessionId, board },
-      (response: { ok: boolean; error?: string }) => resolve(response)
+      (response: { ok: boolean; error?: string }) => {
+        window.clearTimeout(timer);
+        const result = response ?? { ok: false, error: "Sem ack do servidor" };
+        mesaLogSlow("board.update.ack", performance.now() - started, {
+          sessionId,
+          ok: result.ok,
+          error: result.error,
+          ...wire,
+        });
+        if (!result.ok) {
+          mesaWarn("board.update.fail", {
+            sessionId,
+            error: result.error,
+            ...wire,
+          });
+        }
+        resolve(result);
+      }
     );
   });
 }

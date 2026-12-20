@@ -11,6 +11,7 @@ import {
   saveSessionState,
 } from "../services/sessions.service";
 import { prisma } from "../lib/prisma";
+import { boardPayloadMeta, logSocket, warnSocket } from "../lib/gameDebug";
 import { setGameIo } from "./io";
 import { rollChatDice, rollD20WithModifier, rollCompoundDice, isCriticalHit, applyCriticalDamage } from "../lib/dice";
 import {
@@ -362,10 +363,25 @@ export function attachGameSocket(httpServer: HttpServer) {
         payload: { sessionId: number; board: BoardState },
         ack?
       ) => {
+        const handlerStarted = Date.now();
         try {
+          const loadStarted = Date.now();
           const { membership, state, room } = await loadContext(
             Number(payload.sessionId)
           );
+          const loadMs = Date.now() - loadStarted;
+          if (loadMs > 400) {
+            warnSocket("board.update.loadContext.slow", {
+              sessionId: payload.sessionId,
+              loadMs,
+            });
+          }
+          logSocket("board.update.start", {
+            sessionId: payload.sessionId,
+            loadMs,
+            role: membership.role,
+            ...boardPayloadMeta(payload.board),
+          });
 
           const incoming = payload.board;
           const isMaster = membership.role === "MASTER";
@@ -585,9 +601,27 @@ export function attachGameSocket(httpServer: HttpServer) {
           if (synced.changed) {
             emitCombatState(Number(payload.sessionId), room, state.combat ?? null);
           }
+          const totalMs = Date.now() - handlerStarted;
+          logSocket("board.update.done", {
+            sessionId: payload.sessionId,
+            totalMs,
+            forceMaps,
+            ...boardPayloadMeta(state.board),
+          });
+          if (totalMs > 2_500) {
+            warnSocket("board.update.slow", {
+              sessionId: payload.sessionId,
+              totalMs,
+              forceMaps,
+            });
+          }
           ack?.({ ok: true });
         } catch (error) {
           console.error(error);
+          warnSocket("board.update.error", {
+            sessionId: payload.sessionId,
+            message: error instanceof Error ? error.message : String(error),
+          });
           ack?.({ ok: false, error: "Falha ao atualizar o mapa" });
         }
       }

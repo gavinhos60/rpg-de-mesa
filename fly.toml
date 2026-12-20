@@ -11,6 +11,7 @@ primary_region = "gru"
   NODE_ENV = "production"
   PORT = "3000"
   NODE_OPTIONS = "--max-old-space-size=1536"
+  # DEBUG_GAME_SOCKET = "1"  # fly secrets set DEBUG_GAME_SOCKET=1 → logs [socket] no fly logs
 
 [http_service]
   internal_port = 3000

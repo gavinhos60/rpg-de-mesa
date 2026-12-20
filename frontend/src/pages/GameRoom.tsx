@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Socket } from "socket.io-client";
 
 import { useAuth } from "../contexts/AuthContext";
+import { api } from "../services/api";
 import {
   closeGameSession,
   getActiveGameSession,
@@ -13,6 +14,7 @@ import {
   getMonsterById as fetchSavedCustomMonster,
   type SavedCustomMonster,
 } from "../services/monster.service";
+import { mesaLog, summarizeBoardWire } from "../utils/gameDebug";
 import { customMonsterToMonster } from "../utils/customMonsterAdapter";
 import { normalizeCharacterFormData } from "../utils/normalizeCharacterFormData";
 import {
@@ -487,8 +489,16 @@ export function GameRoom() {
 
         currentSocket = createGameSocket();
         setSocket(currentSocket);
+        mesaLog("mesa.boot", {
+          campaignId,
+          sessionId: session.id,
+          api: api.defaults.baseURL,
+        });
 
         currentSocket.on("board:state", (nextBoard: BoardState) => {
+          const recvStarted = performance.now();
+          const incomingWire = summarizeBoardWire(nextBoard);
+          mesaLog("board.state.recv", incomingWire);
           setBoard((previous) => {
             const mergedRemote = mergeRemoteBoardState(previous, nextBoard);
             const normalized = normalizeBoardState(mergedRemote);
@@ -545,6 +555,14 @@ export function GameRoom() {
                     }),
                   };
             boardRef.current = merged;
+            queueMicrotask(() => {
+              mesaLog("board.state.applied", {
+                mergeMs: Math.round(performance.now() - recvStarted),
+                mapUrlChanged:
+                  (previous.mapUrl || "") !== (merged.mapUrl || ""),
+                pendingMerge: hasPendingBoardEmit(),
+              });
+            });
             return merged;
           });
         });
@@ -857,7 +875,13 @@ export function GameRoom() {
         tokensStatChanged(prev, next) ||
         (next.mapUrl || "") !== (prev.mapUrl || "") ||
         masterBoardAnnotationsDiffer(prev, next));
-    const emitDelayMs = structuralChange ? 0 : 50;
+    const emitDelayMs = structuralChange ? 0 : 100;
+    mesaLog("board.change.local", {
+      structuralChange,
+      emitDelayMs,
+      mapChanged: (next.mapUrl || "") !== (prev.mapUrl || ""),
+      tokens: next.tokens.length,
+    });
     const runEmit = () => {
       boardEmitTimerRef.current = null;
       pendingBoardRef.current = null;
