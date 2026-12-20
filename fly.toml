@@ -1,7 +1,7 @@
 # Deploy da API a partir da raiz do monorepo (Cursor / fly deploy em d:\rpg).
 # Alternativa: cd backend && fly deploy (usa backend/Dockerfile e backend/fly.toml).
 
-app = "sua-mesa-rpg-api"
+app = "rpg-de-mesa-vusalq"
 primary_region = "gru"
 
 [build]
@@ -10,15 +10,16 @@ primary_region = "gru"
 [env]
   NODE_ENV = "production"
   PORT = "3000"
+  NODE_OPTIONS = "--max-old-space-size=1536"
 
 [http_service]
   internal_port = 3000
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
 [[vm]]
   cpu_kind = "shared"
   cpus = 1
-  memory = "512mb"
+  memory = "2gb"

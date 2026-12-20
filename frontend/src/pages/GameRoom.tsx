@@ -13,6 +13,7 @@ import {
   getMonsterById as fetchSavedCustomMonster,
   type SavedCustomMonster,
 } from "../services/monster.service";
+import { boardPayloadForSocketEmit } from "../utils/boardSocketPayload";
 import { customMonsterToMonster } from "../utils/customMonsterAdapter";
 import { normalizeCharacterFormData } from "../utils/normalizeCharacterFormData";
 import {
@@ -72,6 +73,7 @@ import {
   normalizeBoardState,
   boardMapForViewer,
   mergeBoardIncomingWithLocalPending,
+  mergeRemoteBoardState,
   masterBoardAnnotationsDiffer,
   playerIsOnFrozenScene,
   snapTokenTopLeft,
@@ -363,6 +365,7 @@ export function GameRoom() {
   const pendingBoardRef = useRef<BoardState | null>(null);
   /** Último mapa conhecido — o timer emite isso, não um snapshot antigo que apaga efeitos/tokens. */
   const boardRef = useRef<BoardState>(emptyBoardState());
+  const lastEmittedBoardRef = useRef<BoardState>(emptyBoardState());
 
   function cancelPendingBoardEmit() {
     if (boardEmitTimerRef.current) {
@@ -400,6 +403,7 @@ export function GameRoom() {
   const applyState = useCallback((state: SessionRuntimeState) => {
     const normalized = normalizeBoardState(state.board ?? emptyBoardState());
     boardRef.current = normalized;
+    lastEmittedBoardRef.current = normalized;
     cancelPendingBoardEmit();
     setBoard(normalized);
     setChat(
@@ -485,14 +489,22 @@ export function GameRoom() {
 
         currentSocket.on("board:state", (nextBoard: BoardState) => {
           setBoard((previous) => {
-            const normalized = normalizeBoardState(nextBoard);
-            const withPending = hasPendingBoardEmit()
-              ? mergeBoardIncomingWithLocalPending(
-                  normalized,
-                  boardRef.current,
-                  { isMaster: roleRef.current === "MASTER" }
-                )
-              : normalized;
+            const mergedRemote = mergeRemoteBoardState(previous, nextBoard);
+            const normalized = normalizeBoardState(mergedRemote);
+            const local = boardRef.current;
+            const remoteStructuralAdvance =
+              normalized.tokens.length > local.tokens.length ||
+              (normalized.mapUrl || "") !== (local.mapUrl || "") ||
+              JSON.stringify(normalized.preparedMaps ?? []) !==
+                JSON.stringify(local.preparedMaps ?? []) ||
+              JSON.stringify(normalized.playerViewsByUserId ?? {}) !==
+                JSON.stringify(local.playerViewsByUserId ?? {});
+            const withPending =
+              hasPendingBoardEmit() && !remoteStructuralAdvance
+                ? mergeBoardIncomingWithLocalPending(normalized, local, {
+                    isMaster: roleRef.current === "MASTER",
+                  })
+                : normalized;
             const wasFrozen =
               Boolean(previous.playerMapView) ||
               Object.keys(previous.playerViewsByUserId ?? {}).length > 0;
@@ -848,9 +860,22 @@ export function GameRoom() {
     const runEmit = () => {
       boardEmitTimerRef.current = null;
       pendingBoardRef.current = null;
-      const payload = boardRef.current;
-      if (!payload || !sock) return;
+      const current = boardRef.current;
+      if (!current || !sock) return;
+      const mapChanged =
+        (current.mapUrl || "") !==
+          (lastEmittedBoardRef.current.mapUrl || "") ||
+        JSON.stringify(current.preparedMaps ?? []) !==
+          JSON.stringify(lastEmittedBoardRef.current.preparedMaps ?? []) ||
+        JSON.stringify(current.playerViewsByUserId ?? {}) !==
+          JSON.stringify(lastEmittedBoardRef.current.playerViewsByUserId ?? {});
+      const payload = mapChanged
+        ? current
+        : boardPayloadForSocketEmit(lastEmittedBoardRef.current, current);
       void emitBoardUpdate(sock, sid, payload).then((result) => {
+        if (result.ok) {
+          lastEmittedBoardRef.current = current;
+        }
         if (!result.ok) {
           console.warn("board:update falhou", result.error);
         }

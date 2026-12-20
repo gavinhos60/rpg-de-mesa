@@ -776,6 +776,74 @@ export function masterBoardAnnotationsDiffer(
   );
 }
 
+/** Mescla `board:state` quando o servidor omitiu mapas (broadcast leve). */
+export function mergeRemoteBoardState(
+  previous: BoardState,
+  incoming: BoardState
+): BoardState {
+  const mapUrl =
+    incoming.mapUrl != null && incoming.mapUrl !== ""
+      ? incoming.mapUrl
+      : previous.mapUrl;
+  const preparedMaps =
+    incoming.preparedMaps !== undefined
+      ? incoming.preparedMaps
+      : previous.preparedMaps;
+
+  let playerViewsByUserId =
+    incoming.playerViewsByUserId ?? previous.playerViewsByUserId;
+  if (incoming.playerViewsByUserId && previous.playerViewsByUserId) {
+    const next: Record<string, PlayerMapView> = {
+      ...previous.playerViewsByUserId,
+    };
+    for (const [key, view] of Object.entries(incoming.playerViewsByUserId)) {
+      const prevView = next[key];
+      next[key] = {
+        ...(prevView ?? view),
+        ...view,
+        mapUrl:
+          view.mapUrl != null && view.mapUrl !== ""
+            ? view.mapUrl
+            : prevView?.mapUrl ?? view.mapUrl,
+      };
+    }
+    playerViewsByUserId = next;
+  }
+
+  let playerMapView = incoming.playerMapView ?? previous.playerMapView;
+  if (incoming.playerMapView && previous.playerMapView) {
+    playerMapView = {
+      ...previous.playerMapView,
+      ...incoming.playerMapView,
+      mapUrl:
+        incoming.playerMapView.mapUrl != null &&
+        incoming.playerMapView.mapUrl !== ""
+          ? incoming.playerMapView.mapUrl
+          : previous.playerMapView.mapUrl,
+    };
+  }
+
+  return {
+    ...previous,
+    ...incoming,
+    mapUrl,
+    preparedMaps,
+    playerViewsByUserId,
+    playerMapView,
+    tokens: incoming.tokens,
+    drawings: incoming.drawings ?? previous.drawings,
+    rulers: incoming.rulers ?? previous.rulers,
+    effects: incoming.effects ?? previous.effects,
+    mapWidth: incoming.mapWidth ?? previous.mapWidth,
+    mapHeight: incoming.mapHeight ?? previous.mapHeight,
+    mapPixelWidth: incoming.mapPixelWidth ?? previous.mapPixelWidth,
+    mapPixelHeight: incoming.mapPixelHeight ?? previous.mapPixelHeight,
+    gridSize: incoming.gridSize ?? previous.gridSize,
+    metersPerSquare: incoming.metersPerSquare ?? previous.metersPerSquare,
+    gridType: incoming.gridType ?? previous.gridType,
+  };
+}
+
 export function mergeBoardIncomingWithLocalPending(
   incoming: BoardState,
   local: BoardState,

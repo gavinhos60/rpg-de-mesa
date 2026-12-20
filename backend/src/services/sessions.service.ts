@@ -285,7 +285,8 @@ export async function closeGameSession(
   });
 }
 
-export async function getSessionForSocket(sessionId: number) {
+/** Só no `session:join` — pode incluir ficha; não usar a cada token/dado. */
+export async function getSessionForSocketJoin(sessionId: number) {
   return prisma.gameSession.findUnique({
     where: { id: sessionId },
     include: {
@@ -299,7 +300,15 @@ export async function getSessionForSocket(sessionId: number) {
             },
           },
           characters: {
-            include: {
+            select: {
+              id: true,
+              name: true,
+              className: true,
+              race: true,
+              level: true,
+              avatar: true,
+              playerId: true,
+              sheet: true,
               player: {
                 select: { id: true, name: true, email: true },
               },
@@ -309,6 +318,57 @@ export async function getSessionForSocket(sessionId: number) {
       },
     },
   });
+}
+
+/** Auth + campanha leve em eventos de socket (sem `sheet` em personagens). */
+export async function getSessionAuthForSocket(sessionId: number) {
+  return prisma.gameSession.findUnique({
+    where: { id: sessionId },
+    select: {
+      id: true,
+      status: true,
+      campaignId: true,
+      roomCode: true,
+      campaign: {
+        select: {
+          name: true,
+          members: {
+            include: {
+              user: {
+                select: { id: true, name: true, email: true },
+              },
+            },
+          },
+          characters: {
+            select: {
+              id: true,
+              name: true,
+              className: true,
+              race: true,
+              level: true,
+              avatar: true,
+              playerId: true,
+              player: {
+                select: { id: true, name: true, email: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+export async function getSessionStateColumn(sessionId: number) {
+  return prisma.gameSession.findUnique({
+    where: { id: sessionId },
+    select: { state: true, status: true },
+  });
+}
+
+/** @deprecated Use getSessionForSocketJoin ou getSessionAuthForSocket */
+export async function getSessionForSocket(sessionId: number) {
+  return getSessionForSocketJoin(sessionId);
 }
 
 export async function saveSessionState(

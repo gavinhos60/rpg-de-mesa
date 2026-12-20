@@ -4,7 +4,9 @@ import jwt from "jsonwebtoken";
 import { randomUUID } from "crypto";
 
 import {
-  getSessionForSocket,
+  getSessionForSocketJoin,
+  getSessionAuthForSocket,
+  getSessionStateColumn,
   parseSessionState,
   saveSessionState,
 } from "../services/sessions.service";
@@ -68,23 +70,89 @@ export function attachGameSocket(httpServer: HttpServer) {
       origin: "*",
       methods: ["GET", "POST"],
     },
+    maxHttpBufferSize: 4_000_000,
+    perMessageDeflate: { threshold: 1024 },
   });
 
   setGameIo(io);
 
   const persistTimers: PersistTimers = new Map();
   const runtime = new Map<number, SessionRuntimeState>();
+  type SessionAuthRow = NonNullable<
+    Awaited<ReturnType<typeof getSessionAuthForSocket>>
+  >;
+  const sessionAuthCache = new Map<number, SessionAuthRow>();
+  type MapBroadcastCache = { mapUrl: string; preparedKey: string };
+  const lastMapBroadcast = new Map<number, MapBroadcastCache>();
+
+  function preparedMapsKey(board: BoardState): string {
+    return JSON.stringify(
+      (board.preparedMaps ?? []).map((entry) => [entry.id, entry.mapUrl ?? ""])
+    );
+  }
+
+  function mapsAssetsUnchanged(sessionId: number, board: BoardState): boolean {
+    const prev = lastMapBroadcast.get(sessionId);
+    const next: MapBroadcastCache = {
+      mapUrl: board.mapUrl ?? "",
+      preparedKey: preparedMapsKey(board),
+    };
+    if (!prev) {
+      lastMapBroadcast.set(sessionId, next);
+      return false;
+    }
+    if (prev.mapUrl === next.mapUrl && prev.preparedKey === next.preparedKey) {
+      return true;
+    }
+    lastMapBroadcast.set(sessionId, next);
+    return false;
+  }
+
+  function emitBoardState(
+    sessionId: number,
+    room: string,
+    board: BoardState,
+    options?: { forceMaps?: boolean }
+  ) {
+    if (options?.forceMaps) {
+      lastMapBroadcast.set(sessionId, {
+        mapUrl: board.mapUrl ?? "",
+        preparedKey: preparedMapsKey(board),
+      });
+      io.to(room).emit("board:state", board);
+      return;
+    }
+    if (mapsAssetsUnchanged(sessionId, board)) {
+      const payload = { ...board };
+      delete (payload as Partial<BoardState>).mapUrl;
+      delete (payload as Partial<BoardState>).preparedMaps;
+      io.to(room).emit("board:state", payload);
+      return;
+    }
+    io.to(room).emit("board:state", board);
+  }
+
+  function persistDelayMs(state: SessionRuntimeState): number {
+    const mapLen = state.board.mapUrl?.length ?? 0;
+    const prepLen = (state.board.preparedMaps ?? []).reduce(
+      (sum, entry) => sum + (entry.mapUrl?.length ?? 0),
+      0
+    );
+    return mapLen + prepLen > 350_000 ? 2_500 : 900;
+  }
 
   function schedulePersist(sessionId: number, state: SessionRuntimeState) {
     runtime.set(sessionId, state);
     const existing = persistTimers.get(sessionId);
     if (existing) clearTimeout(existing);
+    const delay = persistDelayMs(state);
     const timer = setTimeout(() => {
-      saveSessionState(sessionId, state).catch((error) =>
+      const latest = runtime.get(sessionId) ?? state;
+      saveSessionState(sessionId, latest).catch((error) =>
         console.error("Failed to persist session state", error)
       );
       persistTimers.delete(sessionId);
-    }, 400);
+    }, delay);
     persistTimers.set(sessionId, timer);
   }
 
@@ -120,12 +188,33 @@ export function attachGameSocket(httpServer: HttpServer) {
     socket.on("session:join", async (payload: { sessionId: number }, ack?) => {
       try {
         const sessionId = Number(payload?.sessionId);
-        const session = await getSessionForSocket(sessionId);
+        const session = await getSessionForSocketJoin(sessionId);
 
         if (!session || session.status !== "ACTIVE") {
           ack?.({ ok: false, error: "Sessão indisponível" });
           return;
         }
+
+        sessionAuthCache.set(sessionId, {
+          id: session.id,
+          status: session.status,
+          campaignId: session.campaignId,
+          roomCode: session.roomCode,
+          campaign: {
+            name: session.campaign.name,
+            members: session.campaign.members,
+            characters: session.campaign.characters.map((character) => ({
+              id: character.id,
+              name: character.name,
+              className: character.className,
+              race: character.race,
+              level: character.level,
+              avatar: character.avatar,
+              playerId: character.playerId,
+              player: character.player,
+            })),
+          },
+        });
 
         const membership = session.campaign.members.find(
           (member) => member.userId === socket.data.userId
@@ -189,8 +278,14 @@ export function attachGameSocket(httpServer: HttpServer) {
     });
 
     async function loadContext(sessionId: number) {
-      const session = await getSessionForSocket(sessionId);
+      let session = sessionAuthCache.get(sessionId);
+      if (!session) {
+        session =
+          (await getSessionAuthForSocket(sessionId)) ?? undefined;
+        if (session) sessionAuthCache.set(sessionId, session);
+      }
       if (!session || session.status !== "ACTIVE") {
+        sessionAuthCache.delete(sessionId);
         throw new Error("SESSION_NOT_FOUND");
       }
       const membership = session.campaign.members.find(
@@ -201,7 +296,12 @@ export function attachGameSocket(httpServer: HttpServer) {
       }
       let state = runtime.get(sessionId);
       if (!state) {
-        state = parseSessionState(session.state);
+        const row = await getSessionStateColumn(sessionId);
+        if (!row || row.status !== "ACTIVE") {
+          sessionAuthCache.delete(sessionId);
+          throw new Error("SESSION_NOT_FOUND");
+        }
+        state = parseSessionState(row.state);
         runtime.set(sessionId, state);
       }
       return { session, membership, state, room: `session:${sessionId}` };
@@ -233,7 +333,7 @@ export function attachGameSocket(httpServer: HttpServer) {
     }
 
     async function resolveRollCharacter(
-      session: Awaited<ReturnType<typeof getSessionForSocket>>,
+      session: SessionAuthRow,
       characterId: number,
       membership: { role: string }
     ) {
@@ -269,6 +369,11 @@ export function attachGameSocket(httpServer: HttpServer) {
 
           const incoming = payload.board;
           const isMaster = membership.role === "MASTER";
+          const mapUrlBefore = state.board.mapUrl ?? "";
+          const preparedBefore = preparedMapsKey(state.board);
+          const frozenViewsBefore = JSON.stringify(
+            state.board.playerViewsByUserId ?? {}
+          );
 
           if (isMaster) {
             const boardBeforeMaster = state.board;
@@ -469,7 +574,14 @@ export function attachGameSocket(httpServer: HttpServer) {
           }
 
           schedulePersist(Number(payload.sessionId), state);
-          io.to(room).emit("board:state", state.board);
+          const forceMaps =
+            (state.board.mapUrl ?? "") !== mapUrlBefore ||
+            preparedMapsKey(state.board) !== preparedBefore ||
+            JSON.stringify(state.board.playerViewsByUserId ?? {}) !==
+              frozenViewsBefore;
+          emitBoardState(Number(payload.sessionId), room, state.board, {
+            forceMaps,
+          });
           if (synced.changed) {
             emitCombatState(Number(payload.sessionId), room, state.combat ?? null);
           }
@@ -514,7 +626,7 @@ export function attachGameSocket(httpServer: HttpServer) {
 
           state.board = { ...state.board, tokens: nextTokens };
           schedulePersist(Number(payload.sessionId), state);
-          io.to(room).emit("board:state", state.board);
+          emitBoardState(Number(payload.sessionId), room, state.board);
           ack?.({ ok: true });
         } catch (error) {
           console.error(error);
@@ -1209,7 +1321,7 @@ export function attachGameSocket(httpServer: HttpServer) {
               }
             }
             schedulePersist(Number(payload.sessionId), state);
-            io.to(room).emit("board:state", state.board);
+            emitBoardState(Number(payload.sessionId), room, state.board);
             ack?.({ ok: true });
             return;
           }
@@ -1227,7 +1339,7 @@ export function attachGameSocket(httpServer: HttpServer) {
                 ),
               });
             }
-            io.to(room).emit("board:state", state.board);
+            emitBoardState(Number(payload.sessionId), room, state.board);
             ack?.({ ok: true });
             return;
           }
@@ -1303,7 +1415,7 @@ export function attachGameSocket(httpServer: HttpServer) {
             if (!live) {
               schedulePersist(Number(payload.sessionId), state);
             }
-            io.to(room).emit("board:state", state.board);
+            emitBoardState(Number(payload.sessionId), room, state.board);
             ack?.({ ok: true, ruler: nextRuler });
             return;
           }
@@ -1315,7 +1427,7 @@ export function attachGameSocket(httpServer: HttpServer) {
 
           if (live) {
             state.board.rulers = [...withoutOwnLive, nextRuler];
-            io.to(room).emit("board:state", state.board);
+            emitBoardState(Number(payload.sessionId), room, state.board);
             ack?.({ ok: true, ruler: nextRuler });
             return;
           }
@@ -1331,7 +1443,7 @@ export function attachGameSocket(httpServer: HttpServer) {
             state.board.rulers ?? []
           );
           schedulePersist(Number(payload.sessionId), state);
-          io.to(room).emit("board:state", state.board);
+          emitBoardState(Number(payload.sessionId), room, state.board);
           ack?.({ ok: true, ruler: nextRuler });
         } catch (error) {
           console.error(error);
@@ -2096,7 +2208,7 @@ export function attachGameSocket(httpServer: HttpServer) {
             }
 
             schedulePersist(Number(payload.sessionId), state);
-            io.to(room).emit("board:state", state.board);
+            emitBoardState(Number(payload.sessionId), room, state.board);
             ack?.({ ok: true, effect: nextEffect });
           } catch (error) {
             console.error(error);
