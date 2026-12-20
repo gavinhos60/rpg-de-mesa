@@ -220,6 +220,10 @@ export type BoardState = {
    * Ausente = jogador acompanha o mapa ativo do mestre (câmera + tokens).
    */
   playerViewsByUserId?: Record<string, PlayerMapView>;
+  /** Wire/socket: mapa ativo = id em `preparedMaps` (sem reenviar imagem). */
+  activePreparedMapId?: string;
+  /** Wire/socket: remover mapas preparados por id. */
+  preparedMapsRemoveIds?: string[];
 };
 
 export type ChatRollPart = {
@@ -786,8 +790,13 @@ export function mergeRemoteBoardState(
       ? incoming.mapUrl
       : previous.mapUrl;
   const preparedMaps =
-    incoming.preparedMaps !== undefined
-      ? incoming.preparedMaps
+    incoming.preparedMaps !== undefined ||
+    incoming.preparedMapsRemoveIds?.length
+      ? mergePreparedMapsDelta(
+          previous.preparedMaps,
+          incoming.preparedMaps,
+          incoming.preparedMapsRemoveIds
+        )
       : previous.preparedMaps;
 
   let playerViewsByUserId =
@@ -866,6 +875,136 @@ function stripPlayerViewMapUrl(view: PlayerMapView): PlayerMapView {
   return rest as PlayerMapView;
 }
 
+function mapUrlStoredOnBoard(board: BoardState, url: string): boolean {
+  if (!url) return false;
+  if ((board.mapUrl || "") === url) return true;
+  return (board.preparedMaps ?? []).some((entry) => entry.mapUrl === url);
+}
+
+export function mergePreparedMapsDelta(
+  existing: PreparedMap[] | undefined,
+  upsert: PreparedMap[] | undefined,
+  removeIds: string[] | undefined
+): PreparedMap[] | undefined {
+  let list = [...(existing ?? [])];
+  if (removeIds?.length) {
+    const remove = new Set(removeIds);
+    list = list.filter((entry) => !remove.has(entry.id));
+  }
+  for (const entry of upsert ?? []) {
+    const index = list.findIndex((item) => item.id === entry.id);
+    if (index >= 0) {
+      const prev = list[index];
+      list[index] = {
+        ...prev,
+        ...entry,
+        mapUrl:
+          entry.mapUrl != null && entry.mapUrl !== ""
+            ? entry.mapUrl
+            : prev.mapUrl,
+      };
+    } else if (entry.mapUrl) {
+      list.push(entry);
+    }
+  }
+  return list.length > 0 ? list : undefined;
+}
+
+function preparedMapsWireDelta(
+  baseline: BoardState,
+  current: BoardState
+): {
+  upsert?: PreparedMap[];
+  removeIds?: string[];
+} {
+  const base = baseline.preparedMaps ?? [];
+  const cur = current.preparedMaps ?? [];
+  const upsert = cur
+    .filter((entry) => {
+      const prev = base.find((item) => item.id === entry.id);
+      if (!prev) return true;
+      return JSON.stringify(prev) !== JSON.stringify(entry);
+    })
+    .map((entry) => {
+      const prev = base.find((item) => item.id === entry.id);
+      if (prev && prev.mapUrl === entry.mapUrl) {
+        const { mapUrl: _map, ...meta } = entry;
+        return { ...meta, mapUrl: "" } as PreparedMap;
+      }
+      return entry;
+    })
+    .filter((entry) => {
+      const prev = base.find((item) => item.id === entry.id);
+      if (!prev) return Boolean(entry.mapUrl);
+      return true;
+    });
+  const removeIds = base
+    .filter((entry) => !cur.some((item) => item.id === entry.id))
+    .map((entry) => entry.id);
+  return {
+    upsert: upsert.length > 0 ? upsert : undefined,
+    removeIds: removeIds.length > 0 ? removeIds : undefined,
+  };
+}
+
+function mergePlayerViewsWire(
+  baseline: BoardState,
+  current: BoardState
+): Record<string, PlayerMapView> | undefined {
+  if (!current.playerViewsByUserId) return current.playerViewsByUserId;
+  const next: Record<string, PlayerMapView> = {};
+  for (const [key, view] of Object.entries(current.playerViewsByUserId)) {
+    const prevView = baseline.playerViewsByUserId?.[key];
+    const url = view.mapUrl || "";
+    if (
+      prevView &&
+      (prevView.mapUrl || "") === url &&
+      url !== ""
+    ) {
+      next[key] = stripPlayerViewMapUrl(view);
+      continue;
+    }
+    if (url && mapUrlStoredOnBoard(baseline, url)) {
+      next[key] = stripPlayerViewMapUrl(view);
+      continue;
+    }
+    next[key] = view;
+  }
+  if (current.playerMapView) {
+    const legacy = current.playerMapView;
+    const url = legacy.mapUrl || "";
+    if (url && mapUrlStoredOnBoard(baseline, url)) {
+      return {
+        ...next,
+        ...(Object.keys(next).length === 0 ? {} : {}),
+      };
+    }
+  }
+  return next;
+}
+
+function resolvePlayerViewsMapUrls(
+  views: Record<string, PlayerMapView>,
+  boardBefore: BoardState
+): Record<string, PlayerMapView> {
+  const prevViews = boardBefore.playerViewsByUserId ?? {};
+  const fallbackFrozen =
+    Object.values(prevViews).find((view) => view.mapUrl?.trim())?.mapUrl ||
+    boardBefore.playerMapView?.mapUrl ||
+    boardBefore.mapUrl ||
+    "";
+  const out: Record<string, PlayerMapView> = {};
+  for (const [key, view] of Object.entries(views)) {
+    const prior = prevViews[key];
+    const mapUrl =
+      view.mapUrl != null && view.mapUrl !== ""
+        ? view.mapUrl
+        : prior?.mapUrl || fallbackFrozen;
+    out[key] = { ...prior, ...view, mapUrl };
+  }
+  return out;
+}
+
 /** Campos do tabuleiro sem reenviar `preparedMaps` / mapa principal por padrão. */
 function boardPayloadWithoutHeavyAssets(current: BoardState): BoardState {
   return {
@@ -898,41 +1037,63 @@ export function boardPayloadForSocketEmit(
   current: BoardState
 ): BoardState {
   const payload = boardPayloadWithoutHeavyAssets(current);
+  delete (payload as Partial<BoardState>).activePreparedMapId;
+  delete (payload as Partial<BoardState>).preparedMapsRemoveIds;
 
-  if ((baseline.mapUrl || "") === (current.mapUrl || "")) {
+  const nextMapUrl = current.mapUrl || "";
+  const mapChanged = nextMapUrl !== (baseline.mapUrl || "");
+  if (!mapChanged) {
     delete (payload as Partial<BoardState>).mapUrl;
+  } else {
+    const knownPrepared = (baseline.preparedMaps ?? []).find(
+      (entry) => entry.mapUrl === nextMapUrl
+    );
+    if (knownPrepared) {
+      delete (payload as Partial<BoardState>).mapUrl;
+      payload.activePreparedMapId = knownPrepared.id;
+    } else if (mapUrlStoredOnBoard(baseline, nextMapUrl)) {
+      delete (payload as Partial<BoardState>).mapUrl;
+    } else {
+      payload.mapUrl = nextMapUrl;
+    }
   }
 
-  if (preparedMapsSignature(baseline) !== preparedMapsSignature(current)) {
-    payload.preparedMaps = current.preparedMaps;
-  }
+  const { upsert, removeIds } = preparedMapsWireDelta(baseline, current);
+  if (upsert?.length) payload.preparedMaps = upsert;
+  if (removeIds?.length) payload.preparedMapsRemoveIds = removeIds;
 
   const baseLegacy = baseline.playerMapView;
   const curLegacy = current.playerMapView;
-  if (
-    baseLegacy &&
-    curLegacy &&
-    (baseLegacy.mapUrl || "") === (curLegacy.mapUrl || "")
-  ) {
-    payload.playerMapView = stripPlayerViewMapUrl(curLegacy);
+  if (baseLegacy && curLegacy) {
+    if (
+      (baseLegacy.mapUrl || "") === (curLegacy.mapUrl || "") ||
+      mapUrlStoredOnBoard(baseline, curLegacy.mapUrl || "")
+    ) {
+      payload.playerMapView = stripPlayerViewMapUrl(curLegacy);
+    } else {
+      payload.playerMapView = curLegacy;
+    }
+  } else if (curLegacy) {
+    payload.playerMapView = mapUrlStoredOnBoard(
+      baseline,
+      curLegacy.mapUrl || ""
+    )
+      ? stripPlayerViewMapUrl(curLegacy)
+      : curLegacy;
   }
 
   if (
-    playerViewsMapSignature(baseline.playerViewsByUserId) ===
+    playerViewsMapSignature(baseline.playerViewsByUserId) !==
     playerViewsMapSignature(current.playerViewsByUserId)
   ) {
-    const views = current.playerViewsByUserId;
-    if (views) {
-      const next: Record<string, PlayerMapView> = {};
-      for (const [key, view] of Object.entries(views)) {
-        next[key] = stripPlayerViewMapUrl(view);
-      }
-      payload.playerViewsByUserId = next;
-    }
+    payload.playerViewsByUserId = mergePlayerViewsWire(baseline, current);
+  } else if (current.playerViewsByUserId) {
+    payload.playerViewsByUserId = mergePlayerViewsWire(baseline, current);
   }
 
   return payload;
 }
+
 
 export function estimateBoardPayloadBytes(board: BoardState): number {
   try {

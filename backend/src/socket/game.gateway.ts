@@ -11,6 +11,7 @@ import {
   saveSessionState,
 } from "../services/sessions.service";
 import { prisma } from "../lib/prisma";
+import { applyMasterBoardSocketPatch } from "../lib/boardSocketPatch";
 import { boardPayloadMeta, logSocket, warnSocket } from "../lib/gameDebug";
 import { setGameIo } from "./io";
 import { rollChatDice, rollD20WithModifier, rollCompoundDice, isCriticalHit, applyCriticalDamage } from "../lib/dice";
@@ -393,41 +394,10 @@ export function attachGameSocket(httpServer: HttpServer) {
 
           if (isMaster) {
             const boardBeforeMaster = state.board;
-            state.board = {
-              ...state.board,
-              ...incoming,
-              tokens: incoming.tokens ?? state.board.tokens,
-              drawings: incoming.drawings ?? state.board.drawings,
-              rulers: incoming.rulers ?? state.board.rulers,
-              effects: incoming.effects ?? state.board.effects,
-              gridSize: incoming.gridSize ?? state.board.gridSize,
-              metersPerSquare:
-                incoming.metersPerSquare ?? state.board.metersPerSquare,
-              mapUrl:
-                incoming.mapUrl !== undefined
-                  ? incoming.mapUrl
-                  : state.board.mapUrl,
-              fogEnabled:
-                incoming.fogEnabled !== undefined
-                  ? incoming.fogEnabled
-                  : state.board.fogEnabled,
-              visionRadiusSquares:
-                incoming.visionRadiusSquares !== undefined
-                  ? incoming.visionRadiusSquares
-                  : state.board.visionRadiusSquares,
-              fogExemptUserIds:
-                incoming.fogExemptUserIds !== undefined
-                  ? incoming.fogExemptUserIds
-                  : state.board.fogExemptUserIds,
-          playerMapView:
-            incoming.playerMapView !== undefined
-              ? incoming.playerMapView
-              : state.board.playerMapView,
-          playerViewsByUserId:
-            incoming.playerViewsByUserId !== undefined
-              ? incoming.playerViewsByUserId
-              : state.board.playerViewsByUserId,
-        };
+            state.board = applyMasterBoardSocketPatch(
+              boardBeforeMaster,
+              incoming
+            );
             const applyMasterAnnotations = (
               field: "drawings" | "effects" | "rulers",
               items: BoardState[typeof field]

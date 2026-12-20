@@ -902,8 +902,8 @@ export function GameRoom() {
             window.alert(
               "Não foi possível sincronizar a mesa: o pacote está muito grande (" +
                 Math.round(payloadBytes / 1024) +
-                " KB). Troque de mapa sem levar todos os mapas preparados de uma vez, " +
-                "use imagens menores (link https ou arquivo comprimido) ou remova mapas antigos da lista de preparados."
+                " KB). Envie só o mapa da cena (use mapas preparados já salvos), " +
+                "prefira link https:// em vez de arquivo enorme em base64, ou reduza o tamanho da imagem."
             );
           }
         }

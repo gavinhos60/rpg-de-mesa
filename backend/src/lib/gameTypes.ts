@@ -171,6 +171,8 @@ export type BoardState = {
   playerMapView?: PlayerMapView | null;
   /** Mapa congelado por jogador (userId → view). */
   playerViewsByUserId?: Record<string, PlayerMapView>;
+  activePreparedMapId?: string;
+  preparedMapsRemoveIds?: string[];
 };
 
 export type ChatRollPart = {
