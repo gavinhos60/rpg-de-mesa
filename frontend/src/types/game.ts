@@ -844,6 +844,70 @@ export function mergeRemoteBoardState(
   };
 }
 
+function preparedMapsSignature(board: BoardState): string {
+  return JSON.stringify(
+    (board.preparedMaps ?? []).map((entry) => [entry.id, entry.mapUrl ?? ""])
+  );
+}
+
+function playerViewsMapSignature(
+  views: Record<string, PlayerMapView> | undefined
+): string {
+  if (!views) return "";
+  return JSON.stringify(
+    Object.entries(views)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, view]) => [key, view.mapUrl ?? ""])
+  );
+}
+
+function stripPlayerViewMapUrl(view: PlayerMapView): PlayerMapView {
+  const { mapUrl: _omitted, ...rest } = view;
+  return rest as PlayerMapView;
+}
+
+/** Omite mapas inalterados no uplink — reduz carga no servidor. */
+export function boardPayloadForSocketEmit(
+  baseline: BoardState,
+  current: BoardState
+): BoardState {
+  const payload: BoardState = { ...current };
+
+  if ((baseline.mapUrl || "") === (current.mapUrl || "")) {
+    delete (payload as Partial<BoardState>).mapUrl;
+  }
+
+  if (preparedMapsSignature(baseline) === preparedMapsSignature(current)) {
+    delete (payload as Partial<BoardState>).preparedMaps;
+  }
+
+  const baseLegacy = baseline.playerMapView;
+  const curLegacy = current.playerMapView;
+  if (
+    baseLegacy &&
+    curLegacy &&
+    (baseLegacy.mapUrl || "") === (curLegacy.mapUrl || "")
+  ) {
+    payload.playerMapView = stripPlayerViewMapUrl(curLegacy);
+  }
+
+  if (
+    playerViewsMapSignature(baseline.playerViewsByUserId) ===
+    playerViewsMapSignature(current.playerViewsByUserId)
+  ) {
+    const views = current.playerViewsByUserId;
+    if (views) {
+      const next: Record<string, PlayerMapView> = {};
+      for (const [key, view] of Object.entries(views)) {
+        next[key] = stripPlayerViewMapUrl(view);
+      }
+      payload.playerViewsByUserId = next;
+    }
+  }
+
+  return payload;
+}
+
 export function mergeBoardIncomingWithLocalPending(
   incoming: BoardState,
   local: BoardState,

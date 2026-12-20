@@ -13,7 +13,6 @@ import {
   getMonsterById as fetchSavedCustomMonster,
   type SavedCustomMonster,
 } from "../services/monster.service";
-import { boardPayloadForSocketEmit } from "../utils/boardSocketPayload";
 import { customMonsterToMonster } from "../utils/customMonsterAdapter";
 import { normalizeCharacterFormData } from "../utils/normalizeCharacterFormData";
 import {
@@ -72,6 +71,7 @@ import {
   emptyBoardState,
   normalizeBoardState,
   boardMapForViewer,
+  boardPayloadForSocketEmit,
   mergeBoardIncomingWithLocalPending,
   mergeRemoteBoardState,
   masterBoardAnnotationsDiffer,
