@@ -72,6 +72,7 @@ import {
   normalizeBoardState,
   boardMapForViewer,
   boardPayloadForSocketEmit,
+  estimateBoardPayloadBytes,
   mergeBoardIncomingWithLocalPending,
   mergeRemoteBoardState,
   masterBoardAnnotationsDiffer,
@@ -862,22 +863,25 @@ export function GameRoom() {
       pendingBoardRef.current = null;
       const current = boardRef.current;
       if (!current || !sock) return;
-      const mapChanged =
-        (current.mapUrl || "") !==
-          (lastEmittedBoardRef.current.mapUrl || "") ||
-        JSON.stringify(current.preparedMaps ?? []) !==
-          JSON.stringify(lastEmittedBoardRef.current.preparedMaps ?? []) ||
-        JSON.stringify(current.playerViewsByUserId ?? {}) !==
-          JSON.stringify(lastEmittedBoardRef.current.playerViewsByUserId ?? {});
-      const payload = mapChanged
-        ? current
-        : boardPayloadForSocketEmit(lastEmittedBoardRef.current, current);
+      const payload = boardPayloadForSocketEmit(
+        lastEmittedBoardRef.current,
+        current
+      );
+      const payloadBytes = estimateBoardPayloadBytes(payload);
       void emitBoardUpdate(sock, sid, payload).then((result) => {
         if (result.ok) {
           lastEmittedBoardRef.current = current;
         }
         if (!result.ok) {
-          console.warn("board:update falhou", result.error);
+          console.warn("board:update falhou", result.error, payloadBytes);
+          if (isMaster && payloadBytes > 3_500_000) {
+            window.alert(
+              "Não foi possível sincronizar a mesa: o pacote está muito grande (" +
+                Math.round(payloadBytes / 1024) +
+                " KB). Troque de mapa sem levar todos os mapas preparados de uma vez, " +
+                "use imagens menores (link https ou arquivo comprimido) ou remova mapas antigos da lista de preparados."
+            );
+          }
         }
       });
     };

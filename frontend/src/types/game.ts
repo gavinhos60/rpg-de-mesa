@@ -866,19 +866,45 @@ function stripPlayerViewMapUrl(view: PlayerMapView): PlayerMapView {
   return rest as PlayerMapView;
 }
 
-/** Omite mapas inalterados no uplink — reduz carga no servidor. */
+/** Campos do tabuleiro sem reenviar `preparedMaps` / mapa principal por padrão. */
+function boardPayloadWithoutHeavyAssets(current: BoardState): BoardState {
+  return {
+    mapUrl: current.mapUrl,
+    mapWidth: current.mapWidth,
+    mapHeight: current.mapHeight,
+    mapPixelWidth: current.mapPixelWidth,
+    mapPixelHeight: current.mapPixelHeight,
+    gridSize: current.gridSize,
+    gridType: current.gridType,
+    metersPerSquare: current.metersPerSquare,
+    feetPerSquare: current.feetPerSquare,
+    tokens: current.tokens,
+    drawings: current.drawings,
+    rulers: current.rulers,
+    effects: current.effects,
+    fogEnabled: current.fogEnabled,
+    visionRadiusSquares: current.visionRadiusSquares,
+    visionByUserId: current.visionByUserId,
+    fogExemptUserIds: current.fogExemptUserIds,
+    mapLayoutsByUrl: current.mapLayoutsByUrl,
+    playerMapView: current.playerMapView,
+    playerViewsByUserId: current.playerViewsByUserId,
+  };
+}
+
+/** Omite mapas inalterados no uplink — essencial em mesas com vários mapas preparados. */
 export function boardPayloadForSocketEmit(
   baseline: BoardState,
   current: BoardState
 ): BoardState {
-  const payload: BoardState = { ...current };
+  const payload = boardPayloadWithoutHeavyAssets(current);
 
   if ((baseline.mapUrl || "") === (current.mapUrl || "")) {
     delete (payload as Partial<BoardState>).mapUrl;
   }
 
-  if (preparedMapsSignature(baseline) === preparedMapsSignature(current)) {
-    delete (payload as Partial<BoardState>).preparedMaps;
+  if (preparedMapsSignature(baseline) !== preparedMapsSignature(current)) {
+    payload.preparedMaps = current.preparedMaps;
   }
 
   const baseLegacy = baseline.playerMapView;
@@ -906,6 +932,14 @@ export function boardPayloadForSocketEmit(
   }
 
   return payload;
+}
+
+export function estimateBoardPayloadBytes(board: BoardState): number {
+  try {
+    return new Blob([JSON.stringify(board)]).size;
+  } catch {
+    return JSON.stringify(board).length;
+  }
 }
 
 export function mergeBoardIncomingWithLocalPending(

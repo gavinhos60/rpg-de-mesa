@@ -70,7 +70,7 @@ export function attachGameSocket(httpServer: HttpServer) {
       origin: "*",
       methods: ["GET", "POST"],
     },
-    maxHttpBufferSize: 4_000_000,
+    maxHttpBufferSize: 12_000_000,
     perMessageDeflate: { threshold: 1024 },
   });
 
