@@ -116,15 +116,22 @@ export function applyMasterBoardSocketPatch(
   );
 
   let mapUrl = boardBefore.mapUrl;
-  if (incoming.activePreparedMapId) {
-    const prep = preparedMaps?.find(
-      (entry) => entry.id === incoming.activePreparedMapId
-    );
-    if (prep?.mapUrl) mapUrl = prep.mapUrl;
+  const page = incoming.activePreparedMapId
+    ? preparedMaps?.find((entry) => entry.id === incoming.activePreparedMapId)
+    : undefined;
+  const incomingImage =
+    incoming.mapUrl != null && incoming.mapUrl !== "" ? incoming.mapUrl : "";
+  const pageMissing =
+    Boolean(incoming.activePreparedMapId) && !page?.mapUrl && !incomingImage;
+  if (page?.mapUrl) mapUrl = page.mapUrl;
+  else if (incomingImage) mapUrl = incomingImage;
+
+  if (pageMissing) {
+    console.warn("[socket] mapa não encontrado, tamanho ignorado", {
+      activePreparedMapId: incoming.activePreparedMapId,
+    });
   }
-  if (incoming.mapUrl !== undefined && incoming.mapUrl !== "") {
-    mapUrl = incoming.mapUrl;
-  }
+  const applyLayout = !pageMissing;
 
   const playerViewsByUserId =
     incoming.playerViewsByUserId !== undefined
@@ -143,29 +150,46 @@ export function applyMasterBoardSocketPatch(
   return {
     ...boardBefore,
     mapUrl,
-    mapWidth: incoming.mapWidth ?? boardBefore.mapWidth,
-    mapHeight: incoming.mapHeight ?? boardBefore.mapHeight,
-    mapPixelWidth: incoming.mapPixelWidth ?? boardBefore.mapPixelWidth,
-    mapPixelHeight: incoming.mapPixelHeight ?? boardBefore.mapPixelHeight,
-    gridSize: incoming.gridSize ?? boardBefore.gridSize,
-    gridType: incoming.gridType ?? boardBefore.gridType,
-    metersPerSquare: incoming.metersPerSquare ?? boardBefore.metersPerSquare,
+    mapWidth: applyLayout
+      ? (incoming.mapWidth ?? boardBefore.mapWidth)
+      : boardBefore.mapWidth,
+    mapHeight: applyLayout
+      ? (incoming.mapHeight ?? boardBefore.mapHeight)
+      : boardBefore.mapHeight,
+    mapPixelWidth: applyLayout
+      ? (incoming.mapPixelWidth ?? boardBefore.mapPixelWidth)
+      : boardBefore.mapPixelWidth,
+    mapPixelHeight: applyLayout
+      ? (incoming.mapPixelHeight ?? boardBefore.mapPixelHeight)
+      : boardBefore.mapPixelHeight,
+    gridSize: applyLayout
+      ? (incoming.gridSize ?? boardBefore.gridSize)
+      : boardBefore.gridSize,
+    gridType: applyLayout
+      ? (incoming.gridType ?? boardBefore.gridType)
+      : boardBefore.gridType,
+    metersPerSquare: applyLayout
+      ? (incoming.metersPerSquare ?? boardBefore.metersPerSquare)
+      : boardBefore.metersPerSquare,
     feetPerSquare: incoming.feetPerSquare ?? boardBefore.feetPerSquare,
     preparedMaps,
-    mapLayoutsByUrl: layoutForActiveMap(
-      incoming.mapLayoutsByUrl ?? boardBefore.mapLayoutsByUrl,
-      mapUrl,
-      {
-        mapWidth: incoming.mapWidth ?? boardBefore.mapWidth,
-        mapHeight: incoming.mapHeight ?? boardBefore.mapHeight,
-        gridSize: incoming.gridSize ?? boardBefore.gridSize,
-        mapPixelWidth: incoming.mapPixelWidth ?? boardBefore.mapPixelWidth,
-        mapPixelHeight: incoming.mapPixelHeight ?? boardBefore.mapPixelHeight,
-        metersPerSquare:
-          incoming.metersPerSquare ?? boardBefore.metersPerSquare,
-        gridType: incoming.gridType ?? boardBefore.gridType,
-      }
-    ),
+    mapLayoutsByUrl: applyLayout
+      ? layoutForActiveMap(
+          incoming.mapLayoutsByUrl ?? boardBefore.mapLayoutsByUrl,
+          mapUrl,
+          {
+            mapWidth: incoming.mapWidth ?? boardBefore.mapWidth,
+            mapHeight: incoming.mapHeight ?? boardBefore.mapHeight,
+            gridSize: incoming.gridSize ?? boardBefore.gridSize,
+            mapPixelWidth: incoming.mapPixelWidth ?? boardBefore.mapPixelWidth,
+            mapPixelHeight:
+              incoming.mapPixelHeight ?? boardBefore.mapPixelHeight,
+            metersPerSquare:
+              incoming.metersPerSquare ?? boardBefore.metersPerSquare,
+            gridType: incoming.gridType ?? boardBefore.gridType,
+          }
+        )
+      : boardBefore.mapLayoutsByUrl,
     fogEnabled: incoming.fogEnabled ?? boardBefore.fogEnabled,
     visionRadiusSquares:
       incoming.visionRadiusSquares ?? boardBefore.visionRadiusSquares,

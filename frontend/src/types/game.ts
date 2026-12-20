@@ -801,10 +801,35 @@ export function mergeRemoteBoardState(
         (entry) => entry.id === incoming.activePreparedMapId
       )
     : undefined;
-  const mapUrl =
-    incoming.mapUrl != null && incoming.mapUrl !== ""
-      ? incoming.mapUrl
-      : preparedActive?.mapUrl || previous.mapUrl;
+  const incomingImage =
+    incoming.mapUrl != null && incoming.mapUrl !== "" ? incoming.mapUrl : "";
+  const pageMissing =
+    Boolean(incoming.activePreparedMapId) &&
+    !(preparedActive?.mapUrl) &&
+    !incomingImage;
+  const mapUrl = incomingImage || preparedActive?.mapUrl || previous.mapUrl;
+  if (
+    incoming.activePreparedMapId ||
+    incomingImage ||
+    incoming.mapWidth !== previous.mapWidth ||
+    incoming.mapPixelWidth !== previous.mapPixelWidth
+  ) {
+    console.log("[mesa] board:state mapa", {
+      pageId: incoming.activePreparedMapId ?? null,
+      incomingMapKb: Math.round(incomingImage.length / 1024),
+      resolvedKb: Math.round((mapUrl?.length ?? 0) / 1024),
+      sameImage: mapUrl === previous.mapUrl,
+      pageMissing,
+      width: incoming.mapWidth,
+      height: incoming.mapHeight,
+    });
+  }
+  if (pageMissing) {
+    console.warn(
+      "[mesa] troca sem imagem — mantendo o mapa atual",
+      incoming.activePreparedMapId
+    );
+  }
 
   const library = preparedMaps ?? previous.preparedMaps ?? [];
   const resolveViewMap = (
@@ -856,11 +881,21 @@ export function mergeRemoteBoardState(
     drawings: incoming.drawings ?? previous.drawings,
     rulers: incoming.rulers ?? previous.rulers,
     effects: incoming.effects ?? previous.effects,
-    mapWidth: incoming.mapWidth ?? previous.mapWidth,
-    mapHeight: incoming.mapHeight ?? previous.mapHeight,
-    mapPixelWidth: incoming.mapPixelWidth ?? previous.mapPixelWidth,
-    mapPixelHeight: incoming.mapPixelHeight ?? previous.mapPixelHeight,
-    gridSize: incoming.gridSize ?? previous.gridSize,
+    mapWidth: pageMissing
+      ? previous.mapWidth
+      : (incoming.mapWidth ?? previous.mapWidth),
+    mapHeight: pageMissing
+      ? previous.mapHeight
+      : (incoming.mapHeight ?? previous.mapHeight),
+    mapPixelWidth: pageMissing
+      ? previous.mapPixelWidth
+      : (incoming.mapPixelWidth ?? previous.mapPixelWidth),
+    mapPixelHeight: pageMissing
+      ? previous.mapPixelHeight
+      : (incoming.mapPixelHeight ?? previous.mapPixelHeight),
+    gridSize: pageMissing
+      ? previous.gridSize
+      : (incoming.gridSize ?? previous.gridSize),
     metersPerSquare: incoming.metersPerSquare ?? previous.metersPerSquare,
     gridType: incoming.gridType ?? previous.gridType,
     mapLayoutsByUrl: previous.mapLayoutsByUrl,

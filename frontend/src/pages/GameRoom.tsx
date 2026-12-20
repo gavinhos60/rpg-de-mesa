@@ -872,6 +872,13 @@ export function GameRoom() {
 
   async function handleBoardChange(nextInput: BoardState) {
     const next = registerMapPages(nextInput);
+    console.log("[mesa] alteração local", {
+      mapChanged: (next.mapUrl || "") !== (boardRef.current.mapUrl || ""),
+      mapKb: Math.round((next.mapUrl?.length ?? 0) / 1024),
+      width: next.mapWidth,
+      height: next.mapHeight,
+      pages: next.preparedMaps?.length ?? 0,
+    });
     const prev = boardRef.current;
     boardRef.current = next;
     setBoard((previous) => {

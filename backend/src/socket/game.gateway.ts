@@ -111,11 +111,10 @@ export function attachGameSocket(httpServer: HttpServer) {
       (entry) => entry.mapUrl === activeUrl && activeUrl !== ""
     );
     if (prepared) {
-      payload.mapUrl = "";
       payload.activePreparedMapId = prepared.id;
-    } else if (!options?.includeActiveMapImage) {
+    }
+    if (!options?.includeActiveMapImage) {
       payload.mapUrl = "";
-      payload.activePreparedMapId = undefined;
     }
 
     const refFor = (url: string | undefined) =>

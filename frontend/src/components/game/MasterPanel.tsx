@@ -493,6 +493,13 @@ export function MasterPanel({
     widthDraft?: string;
     heightDraft?: string;
   }) {
+    console.log("[mesa] pedido de mapa", {
+      sameUrl: next.mapUrl === board.mapUrl,
+      nextKb: Math.round((next.mapUrl?.length ?? 0) / 1024),
+      currentKb: Math.round((board.mapUrl?.length ?? 0) / 1024),
+      width: next.mapWidth,
+      height: next.mapHeight,
+    });
     if (next.mapUrl !== board.mapUrl) {
       setMovePlayerIds([]);
       setPendingScene(next);
@@ -531,6 +538,13 @@ export function MasterPanel({
     },
     bringPlayerIds: number[]
   ) {
+    console.log("[mesa] confirmar troca", {
+      nextKb: Math.round((next.mapUrl?.length ?? 0) / 1024),
+      currentKb: Math.round((board.mapUrl?.length ?? 0) / 1024),
+      width: next.mapWidth,
+      height: next.mapHeight,
+      players: bringPlayerIds.length,
+    });
     const stored = boardWithMapLayoutStored(board);
     const bring = new Set(bringPlayerIds.map(Number));
     const allPlayerIds = new Set(fogPlayers.map((player) => player.userId));
