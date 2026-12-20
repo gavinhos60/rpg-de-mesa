@@ -93,21 +93,53 @@ export function attachGameSocket(httpServer: HttpServer) {
     );
   }
 
-  function mapsAssetsUnchanged(sessionId: number, board: BoardState): boolean {
-    const prev = lastMapBroadcast.get(sessionId);
-    const next: MapBroadcastCache = {
-      mapUrl: board.mapUrl ?? "",
-      preparedKey: preparedMapsKey(board),
-    };
-    if (!prev) {
-      lastMapBroadcast.set(sessionId, next);
-      return false;
+  /**
+   * Clientes já têm a biblioteca de mapas (join / banco).
+   * No ar só vai o mapa ativo — por id, se já estiver salvo — nunca a lista inteira.
+   */
+  function boardStateForClients(
+    board: BoardState,
+    options?: { includeActiveMapImage?: boolean }
+  ): BoardState {
+    const payload: BoardState = { ...board };
+    delete payload.mapLayoutsByUrl;
+    delete payload.preparedMaps;
+    delete payload.preparedMapsRemoveIds;
+
+    const activeUrl = board.mapUrl ?? "";
+    const prepared = (board.preparedMaps ?? []).find(
+      (entry) => entry.mapUrl === activeUrl && activeUrl !== ""
+    );
+    if (prepared) {
+      delete payload.mapUrl;
+      payload.activePreparedMapId = prepared.id;
+    } else if (!options?.includeActiveMapImage) {
+      delete payload.mapUrl;
+      delete payload.activePreparedMapId;
     }
-    if (prev.mapUrl === next.mapUrl && prev.preparedKey === next.preparedKey) {
-      return true;
+
+    const refFor = (url: string | undefined) =>
+      (board.preparedMaps ?? []).find(
+        (entry) => url && entry.mapUrl === url
+      );
+
+    if (payload.playerMapView) {
+      const ref = refFor(payload.playerMapView.mapUrl);
+      payload.playerMapView = ref
+        ? { ...payload.playerMapView, mapUrl: "", preparedMapId: ref.id }
+        : { ...payload.playerMapView, mapUrl: "" };
     }
-    lastMapBroadcast.set(sessionId, next);
-    return false;
+    if (payload.playerViewsByUserId) {
+      const views: BoardState["playerViewsByUserId"] = {};
+      for (const [key, view] of Object.entries(payload.playerViewsByUserId)) {
+        const ref = refFor(view.mapUrl);
+        views[key] = ref
+          ? { ...view, mapUrl: "", preparedMapId: ref.id }
+          : { ...view, mapUrl: "" };
+      }
+      payload.playerViewsByUserId = views;
+    }
+    return payload;
   }
 
   function emitBoardState(
@@ -116,22 +148,17 @@ export function attachGameSocket(httpServer: HttpServer) {
     board: BoardState,
     options?: { forceMaps?: boolean }
   ) {
-    if (options?.forceMaps) {
+    const includeActiveMapImage = Boolean(options?.forceMaps);
+    if (includeActiveMapImage) {
       lastMapBroadcast.set(sessionId, {
         mapUrl: board.mapUrl ?? "",
         preparedKey: preparedMapsKey(board),
       });
-      io.to(room).emit("board:state", board);
-      return;
     }
-    if (mapsAssetsUnchanged(sessionId, board)) {
-      const payload = { ...board };
-      delete (payload as Partial<BoardState>).mapUrl;
-      delete (payload as Partial<BoardState>).preparedMaps;
-      io.to(room).emit("board:state", payload);
-      return;
-    }
-    io.to(room).emit("board:state", board);
+    io.to(room).emit(
+      "board:state",
+      boardStateForClients(board, { includeActiveMapImage })
+    );
   }
 
   function persistDelayMs(state: SessionRuntimeState): number {

@@ -155,6 +155,8 @@ export type PreparedMap = {
  */
 export type PlayerMapView = {
   mapUrl: string;
+  /** Referência a um mapa já salvo (socket). O cliente resolve a imagem localmente. */
+  preparedMapId?: string;
   mapWidth?: number;
   mapHeight?: number;
   gridSize?: number;
@@ -785,10 +787,6 @@ export function mergeRemoteBoardState(
   previous: BoardState,
   incoming: BoardState
 ): BoardState {
-  const mapUrl =
-    incoming.mapUrl != null && incoming.mapUrl !== ""
-      ? incoming.mapUrl
-      : previous.mapUrl;
   const preparedMaps =
     incoming.preparedMaps !== undefined ||
     incoming.preparedMapsRemoveIds?.length
@@ -798,38 +796,53 @@ export function mergeRemoteBoardState(
           incoming.preparedMapsRemoveIds
         )
       : previous.preparedMaps;
+  const preparedActive = incoming.activePreparedMapId
+    ? (preparedMaps ?? previous.preparedMaps)?.find(
+        (entry) => entry.id === incoming.activePreparedMapId
+      )
+    : undefined;
+  const mapUrl =
+    incoming.mapUrl != null && incoming.mapUrl !== ""
+      ? incoming.mapUrl
+      : preparedActive?.mapUrl || previous.mapUrl;
 
-  let playerViewsByUserId =
-    incoming.playerViewsByUserId ?? previous.playerViewsByUserId;
-  if (incoming.playerViewsByUserId && previous.playerViewsByUserId) {
-    const next: Record<string, PlayerMapView> = {
-      ...previous.playerViewsByUserId,
-    };
+  const library = preparedMaps ?? previous.preparedMaps ?? [];
+  const resolveViewMap = (
+    view: PlayerMapView,
+    prevView: PlayerMapView | undefined
+  ): PlayerMapView => {
+    const fromId = view.preparedMapId
+      ? library.find((entry) => entry.id === view.preparedMapId)?.mapUrl
+      : undefined;
+    const mapUrl =
+      (view.mapUrl != null && view.mapUrl !== "" ? view.mapUrl : "") ||
+      fromId ||
+      prevView?.mapUrl ||
+      previous.mapUrl ||
+      "";
+    return { ...prevView, ...view, mapUrl, preparedMapId: undefined };
+  };
+
+  let playerViewsByUserId = previous.playerViewsByUserId;
+  if (incoming.playerViewsByUserId) {
+    const next: Record<string, PlayerMapView> = {};
     for (const [key, view] of Object.entries(incoming.playerViewsByUserId)) {
-      const prevView = next[key];
-      next[key] = {
-        ...(prevView ?? view),
-        ...view,
-        mapUrl:
-          view.mapUrl != null && view.mapUrl !== ""
-            ? view.mapUrl
-            : prevView?.mapUrl ?? view.mapUrl,
-      };
+      next[key] = resolveViewMap(
+        view,
+        previous.playerViewsByUserId?.[key]
+      );
     }
     playerViewsByUserId = next;
   }
 
-  let playerMapView = incoming.playerMapView ?? previous.playerMapView;
-  if (incoming.playerMapView && previous.playerMapView) {
-    playerMapView = {
-      ...previous.playerMapView,
-      ...incoming.playerMapView,
-      mapUrl:
-        incoming.playerMapView.mapUrl != null &&
-        incoming.playerMapView.mapUrl !== ""
-          ? incoming.playerMapView.mapUrl
-          : previous.playerMapView.mapUrl,
-    };
+  let playerMapView = previous.playerMapView;
+  if (incoming.playerMapView === null) {
+    playerMapView = null;
+  } else if (incoming.playerMapView) {
+    playerMapView = resolveViewMap(
+      incoming.playerMapView,
+      previous.playerMapView ?? undefined
+    );
   }
 
   return {
@@ -850,6 +863,9 @@ export function mergeRemoteBoardState(
     gridSize: incoming.gridSize ?? previous.gridSize,
     metersPerSquare: incoming.metersPerSquare ?? previous.metersPerSquare,
     gridType: incoming.gridType ?? previous.gridType,
+    mapLayoutsByUrl: previous.mapLayoutsByUrl,
+    activePreparedMapId: undefined,
+    preparedMapsRemoveIds: undefined,
   };
 }
 
@@ -1005,10 +1021,9 @@ function resolvePlayerViewsMapUrls(
   return out;
 }
 
-/** Campos do tabuleiro sem reenviar `preparedMaps` / mapa principal por padrão. */
+/** Campos leves. Imagens de mapa já salvas no servidor não entram aqui. */
 function boardPayloadWithoutHeavyAssets(current: BoardState): BoardState {
   return {
-    mapUrl: current.mapUrl,
     mapWidth: current.mapWidth,
     mapHeight: current.mapHeight,
     mapPixelWidth: current.mapPixelWidth,
@@ -1025,9 +1040,6 @@ function boardPayloadWithoutHeavyAssets(current: BoardState): BoardState {
     visionRadiusSquares: current.visionRadiusSquares,
     visionByUserId: current.visionByUserId,
     fogExemptUserIds: current.fogExemptUserIds,
-    mapLayoutsByUrl: current.mapLayoutsByUrl,
-    playerMapView: current.playerMapView,
-    playerViewsByUserId: current.playerViewsByUserId,
   };
 }
 
@@ -1082,12 +1094,7 @@ export function boardPayloadForSocketEmit(
       : curLegacy;
   }
 
-  if (
-    playerViewsMapSignature(baseline.playerViewsByUserId) !==
-    playerViewsMapSignature(current.playerViewsByUserId)
-  ) {
-    payload.playerViewsByUserId = mergePlayerViewsWire(baseline, current);
-  } else if (current.playerViewsByUserId) {
+  if (current.playerViewsByUserId) {
     payload.playerViewsByUserId = mergePlayerViewsWire(baseline, current);
   }
 

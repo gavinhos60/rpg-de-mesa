@@ -133,6 +133,7 @@ export type PreparedMap = {
 
 export type PlayerMapView = {
   mapUrl: string;
+  preparedMapId?: string;
   mapWidth?: number;
   mapHeight?: number;
   gridSize?: number;

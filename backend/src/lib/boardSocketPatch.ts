@@ -1,4 +1,18 @@
-import type { BoardState, PlayerMapView, PreparedMap } from "./gameTypes";
+import type {
+  BoardState,
+  MapLayoutSnapshot,
+  PlayerMapView,
+  PreparedMap,
+} from "./gameTypes";
+
+function layoutForActiveMap(
+  layouts: Record<string, MapLayoutSnapshot> | undefined,
+  mapUrl: string | undefined,
+  layout: MapLayoutSnapshot
+): Record<string, MapLayoutSnapshot> | undefined {
+  if (!mapUrl) return layouts;
+  return { ...(layouts ?? {}), [mapUrl]: layout };
+}
 
 export function mergePreparedMapsDelta(
   existing: PreparedMap[] | undefined,
@@ -107,8 +121,20 @@ export function applyMasterBoardSocketPatch(
     metersPerSquare: incoming.metersPerSquare ?? boardBefore.metersPerSquare,
     feetPerSquare: incoming.feetPerSquare ?? boardBefore.feetPerSquare,
     preparedMaps,
-    mapLayoutsByUrl:
+    mapLayoutsByUrl: layoutForActiveMap(
       incoming.mapLayoutsByUrl ?? boardBefore.mapLayoutsByUrl,
+      mapUrl,
+      {
+        mapWidth: incoming.mapWidth ?? boardBefore.mapWidth,
+        mapHeight: incoming.mapHeight ?? boardBefore.mapHeight,
+        gridSize: incoming.gridSize ?? boardBefore.gridSize,
+        mapPixelWidth: incoming.mapPixelWidth ?? boardBefore.mapPixelWidth,
+        mapPixelHeight: incoming.mapPixelHeight ?? boardBefore.mapPixelHeight,
+        metersPerSquare:
+          incoming.metersPerSquare ?? boardBefore.metersPerSquare,
+        gridType: incoming.gridType ?? boardBefore.gridType,
+      }
+    ),
     fogEnabled: incoming.fogEnabled ?? boardBefore.fogEnabled,
     visionRadiusSquares:
       incoming.visionRadiusSquares ?? boardBefore.visionRadiusSquares,
