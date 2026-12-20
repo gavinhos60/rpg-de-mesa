@@ -11,7 +11,7 @@ import {
   saveSessionState,
 } from "../services/sessions.service";
 import { prisma } from "../lib/prisma";
-import { applyMasterBoardSocketPatch } from "../lib/boardSocketPatch";
+import { applyMasterBoardSocketPatch, mergePreparedMapsDelta } from "../lib/boardSocketPatch";
 import { boardPayloadMeta, logSocket, warnSocket } from "../lib/gameDebug";
 import { setGameIo } from "./io";
 import { rollChatDice, rollD20WithModifier, rollCompoundDice, isCriticalHit, applyCriticalDamage } from "../lib/dice";
@@ -386,12 +386,82 @@ export function attachGameSocket(httpServer: HttpServer) {
     }
 
     socket.on(
+      "map:page",
+      async (
+        payload: {
+          sessionId?: number;
+          page?: {
+            id: string;
+            name: string;
+            mapUrl: string;
+            mapWidth?: number;
+            mapHeight?: number;
+            gridSize?: number;
+            mapPixelWidth?: number;
+            mapPixelHeight?: number;
+            metersPerSquare?: number;
+            gridType?: "square" | "hex";
+          };
+        },
+        ack?
+      ) => {
+        try {
+          const sessionId = Number(payload?.sessionId);
+          const page = payload?.page;
+          const { membership, state, room } = await loadContext(sessionId);
+          if (membership.role !== "MASTER") {
+            ack?.({ ok: false, error: "Apenas o mestre envia mapas" });
+            return;
+          }
+          if (!page?.id || !page.mapUrl) {
+            ack?.({ ok: false, error: "Página de mapa inválida" });
+            return;
+          }
+          const kb = Math.round(page.mapUrl.length / 1024);
+          console.log("[socket] map:page", {
+            sessionId,
+            id: page.id,
+            name: page.name,
+            kb,
+          });
+          state.board = {
+            ...state.board,
+            preparedMaps: mergePreparedMapsDelta(
+              state.board.preparedMaps,
+              [page],
+              undefined
+            ),
+          };
+          schedulePersist(sessionId, state);
+          socket.to(room).emit("map:page", { page });
+          ack?.({ ok: true });
+        } catch (error) {
+          console.error(error);
+          ack?.({ ok: false, error: "Falha ao salvar o mapa" });
+        }
+      }
+    );
+
+    socket.on(
       "board:update",
       async (
         payload: { sessionId: number; board: BoardState },
         ack?
       ) => {
         const handlerStarted = Date.now();
+        const incomingPreview = payload?.board;
+        const preparedKb = (incomingPreview?.preparedMaps ?? []).reduce(
+          (sum, entry) => sum + (entry.mapUrl?.length ?? 0),
+          0
+        );
+        console.log("[socket] board:update", {
+          sessionId: payload?.sessionId,
+          activePageId: incomingPreview?.activePreparedMapId ?? null,
+          mapKb: Math.round((incomingPreview?.mapUrl?.length ?? 0) / 1024),
+          preparedKb: Math.round(preparedKb / 1024),
+          preparedCount: incomingPreview?.preparedMaps?.length ?? 0,
+          tokens: incomingPreview?.tokens?.length ?? 0,
+        });
         try {
           const loadStarted = Date.now();
           const { membership, state, room } = await loadContext(

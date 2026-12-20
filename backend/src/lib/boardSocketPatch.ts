@@ -45,7 +45,8 @@ export function mergePreparedMapsDelta(
 
 function resolvePlayerViewsMapUrls(
   views: Record<string, PlayerMapView>,
-  boardBefore: BoardState
+  boardBefore: BoardState,
+  pages: PreparedMap[] | undefined
 ): Record<string, PlayerMapView> {
   const prevViews = boardBefore.playerViewsByUserId ?? {};
   const fallbackFrozen =
@@ -56,25 +57,51 @@ function resolvePlayerViewsMapUrls(
   const out: Record<string, PlayerMapView> = {};
   for (const [key, view] of Object.entries(views)) {
     const prior = prevViews[key];
+    const fromPage = view.preparedMapId
+      ? pages?.find((entry) => entry.id === view.preparedMapId)?.mapUrl
+      : undefined;
     const mapUrl =
       view.mapUrl != null && view.mapUrl !== ""
         ? view.mapUrl
-        : prior?.mapUrl || fallbackFrozen;
-    out[key] = { ...prior, ...view, mapUrl };
+        : fromPage || prior?.mapUrl || fallbackFrozen;
+    out[key] = { ...prior, ...view, mapUrl, preparedMapId: undefined };
   }
   return out;
 }
 
 function resolvePlayerMapView(
   incoming: PlayerMapView | null | undefined,
-  boardBefore: BoardState
+  boardBefore: BoardState,
+  pages: PreparedMap[] | undefined
 ): PlayerMapView | null | undefined {
   if (incoming === undefined) return undefined;
   if (incoming === null) return null;
+  const fromPage = incoming.preparedMapId
+    ? pages?.find((entry) => entry.id === incoming.preparedMapId)?.mapUrl
+    : undefined;
   if (incoming.mapUrl != null && incoming.mapUrl !== "") return incoming;
-  const fallback =
-    boardBefore.playerMapView?.mapUrl || boardBefore.mapUrl || "";
-  return { ...incoming, mapUrl: fallback };
+  return {
+    ...incoming,
+    mapUrl: fromPage || boardBefore.playerMapView?.mapUrl || boardBefore.mapUrl || "",
+    preparedMapId: undefined,
+  };
+}
+
+function mergeTokenImages(
+  before: BoardState["tokens"],
+  incoming: BoardState["tokens"] | undefined
+): BoardState["tokens"] {
+  if (!incoming) return before;
+  const prevById = new Map(before.map((token) => [token.id, token]));
+  return incoming.map((token) => {
+    const prev = prevById.get(token.id);
+    if (!prev) return token;
+    return {
+      ...prev,
+      ...token,
+      imageUrl: token.imageUrl || prev.imageUrl,
+    };
+  });
 }
 
 /** Mescla `board:update` do mestre sem substituir toda a biblioteca de mapas preparados. */
@@ -101,12 +128,16 @@ export function applyMasterBoardSocketPatch(
 
   const playerViewsByUserId =
     incoming.playerViewsByUserId !== undefined
-      ? resolvePlayerViewsMapUrls(incoming.playerViewsByUserId, boardBefore)
+      ? resolvePlayerViewsMapUrls(
+          incoming.playerViewsByUserId,
+          boardBefore,
+          preparedMaps
+        )
       : boardBefore.playerViewsByUserId;
 
   const playerMapView =
     incoming.playerMapView !== undefined
-      ? resolvePlayerMapView(incoming.playerMapView, boardBefore)
+      ? resolvePlayerMapView(incoming.playerMapView, boardBefore, preparedMaps)
       : boardBefore.playerMapView;
 
   return {
@@ -143,7 +174,7 @@ export function applyMasterBoardSocketPatch(
       incoming.fogExemptUserIds ?? boardBefore.fogExemptUserIds,
     playerViewsByUserId,
     playerMapView,
-    tokens: incoming.tokens ?? boardBefore.tokens,
+    tokens: mergeTokenImages(boardBefore.tokens, incoming.tokens),
     drawings: incoming.drawings ?? boardBefore.drawings,
     rulers: incoming.rulers ?? boardBefore.rulers,
     effects: incoming.effects ?? boardBefore.effects,

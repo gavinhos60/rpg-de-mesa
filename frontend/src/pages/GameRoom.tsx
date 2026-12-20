@@ -15,6 +15,12 @@ import {
   type SavedCustomMonster,
 } from "../services/monster.service";
 import { mesaLog, summarizeBoardWire } from "../utils/gameDebug";
+import {
+  liveBoardWire,
+  pagesToUpload,
+  payloadSizeReport,
+  registerMapPages,
+} from "../utils/mapPages";
 import { customMonsterToMonster } from "../utils/customMonsterAdapter";
 import { normalizeCharacterFormData } from "../utils/normalizeCharacterFormData";
 import {
@@ -36,6 +42,7 @@ import {
 import {
   createGameSocket,
   emitBoardUpdate,
+  emitMapPage,
   emitChatMessage,
   emitCharacterAction,
   emitCharacterUpdated,
@@ -65,6 +72,7 @@ import type {
   ChatMessage,
   CheckRequest,
   CombatantEntry,
+  PreparedMap,
   CombatState,
   InitiativeRequest,
   SessionRuntimeState,
@@ -73,8 +81,6 @@ import {
   emptyBoardState,
   normalizeBoardState,
   boardMapForViewer,
-  boardPayloadForSocketEmit,
-  estimateBoardPayloadBytes,
   mergeBoardIncomingWithLocalPending,
   mergeRemoteBoardState,
   masterBoardAnnotationsDiffer,
@@ -567,6 +573,25 @@ export function GameRoom() {
           });
         });
 
+        currentSocket.on("map:page", (payload: { page?: PreparedMap }) => {
+          const page = payload?.page;
+          if (!page?.id || !page.mapUrl) return;
+          console.log("[mesa] map:page recebido", {
+            id: page.id,
+            name: page.name,
+            kb: Math.round(page.mapUrl.length / 1024),
+          });
+          setBoard((previous) => {
+            const list = [...(previous.preparedMaps ?? [])];
+            const index = list.findIndex((entry) => entry.id === page.id);
+            if (index >= 0) list[index] = { ...list[index], ...page };
+            else list.push(page);
+            const next = { ...previous, preparedMaps: list };
+            boardRef.current = next;
+            return next;
+          });
+        });
+
         currentSocket.on(
           "token:moved",
           (payload: {
@@ -845,7 +870,8 @@ export function GameRoom() {
     };
   }, [applyState, campaignId, user?.id]);
 
-  async function handleBoardChange(next: BoardState) {
+  async function handleBoardChange(nextInput: BoardState) {
+    const next = registerMapPages(nextInput);
     const prev = boardRef.current;
     boardRef.current = next;
     setBoard((previous) => {
@@ -887,27 +913,45 @@ export function GameRoom() {
       pendingBoardRef.current = null;
       const current = boardRef.current;
       if (!current || !sock) return;
-      const payload = boardPayloadForSocketEmit(
-        lastEmittedBoardRef.current,
-        current
-      );
-      const payloadBytes = estimateBoardPayloadBytes(payload);
-      void emitBoardUpdate(sock, sid, payload).then((result) => {
-        if (result.ok) {
-          lastEmittedBoardRef.current = current;
-        }
-        if (!result.ok) {
-          console.warn("board:update falhou", result.error, payloadBytes);
-          if (isMaster && payloadBytes > 3_500_000) {
-            window.alert(
-              "Não foi possível sincronizar a mesa: o pacote está muito grande (" +
-                Math.round(payloadBytes / 1024) +
-                " KB). A troca de mapa salvo deve ir só com o id. " +
-                "Se esta mensagem continuar, atualize a página (F5) depois do deploy novo."
-            );
+      const pages = pagesToUpload(lastEmittedBoardRef.current, current);
+      const payload = liveBoardWire(lastEmittedBoardRef.current, current);
+      const report = payloadSizeReport(payload);
+      console.log("[mesa] sync", {
+        wireKb: report.totalKb,
+        biggest: report.biggest,
+        activePageId: payload.activePreparedMapId ?? null,
+        pagesToUpload: pages.map((page) => ({
+          id: page.id,
+          name: page.name,
+          kb: Math.round((page.mapUrl?.length ?? 0) / 1024),
+        })),
+      });
+      if (report.totalKb > 1500) {
+        console.error(
+          "[mesa] pacote ao vivo ainda grande — não enviado. Veja biggest.",
+          report
+        );
+        return;
+      }
+      void (async () => {
+        for (const page of pages) {
+          const uploaded = await emitMapPage(sock, sid, page);
+          if (!uploaded.ok) {
+            console.error("[mesa] não salvou a página do mapa", uploaded.error, page.id);
+            return;
           }
         }
-      });
+        const result = await emitBoardUpdate(sock, sid, payload);
+        if (result.ok) {
+          lastEmittedBoardRef.current = current;
+          console.log("[mesa] sync ok", {
+            activePageId: payload.activePreparedMapId ?? null,
+            wireKb: report.totalKb,
+          });
+        } else {
+          console.error("[mesa] board:update falhou", result.error, report);
+        }
+      })();
     };
     if (emitDelayMs === 0) {
       queueMicrotask(runEmit);

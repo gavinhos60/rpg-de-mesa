@@ -15,6 +15,7 @@ import {
   mesaWarn,
   summarizeBoardWire,
 } from "../utils/gameDebug";
+import type { PreparedMap } from "../types/game";
 
 function socketBaseUrl(): string {
   const base = api.defaults.baseURL || "http://localhost:3000";
@@ -101,6 +102,37 @@ export function joinSession(
       }
       resolve(result);
     });
+  });
+}
+
+export function emitMapPage(
+  socket: Socket,
+  sessionId: number,
+  page: PreparedMap
+): Promise<{ ok: boolean; error?: string }> {
+  const kb = Math.round((page.mapUrl?.length ?? 0) / 1024);
+  console.log("[mesa] map:page enviando 1 mapa", {
+    id: page.id,
+    name: page.name,
+    kb,
+  });
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      console.error("[mesa] map:page timeout", { id: page.id, kb });
+      resolve({ ok: false, error: "Tempo esgotado ao salvar o mapa" });
+    }, 60_000);
+    socket.emit(
+      "map:page",
+      { sessionId, page },
+      (response: { ok?: boolean; error?: string } | undefined) => {
+        window.clearTimeout(timer);
+        const result = response?.ok
+          ? { ok: true as const }
+          : { ok: false as const, error: response?.error || "Sem ack do servidor" };
+        console.log("[mesa] map:page resposta", { id: page.id, ...result, kb });
+        resolve(result);
+      }
+    );
   });
 }
 
